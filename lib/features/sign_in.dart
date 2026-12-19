@@ -85,13 +85,13 @@ class _SignInPageState extends State<SignInPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(
-                      height: 178,
+                      height: 204,
                       child: BrandPhoto(
                         asset: deliveryPhoto,
                         child: Padding(
                           padding: EdgeInsets.all(20),
                           child: Text(
-                            'وصّل',
+                            'Wassel',
                             style: TextStyle(
                               color: brandCream,
                               fontSize: 42,
@@ -183,6 +183,14 @@ class _SignInPageState extends State<SignInPage> {
                       const SizedBox(height: 10),
                     ],
                     FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(58),
+                        backgroundColor: brandRose,
+                        foregroundColor: brandCream,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
                       onPressed: busy ? null : submit,
                       child: Text(
                         busy
@@ -194,7 +202,14 @@ class _SignInPageState extends State<SignInPage> {
                             : 'تسجيل الدخول',
                       ),
                     ),
-                    TextButton(
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
                       onPressed: busy
                           ? null
                           : widget.complete

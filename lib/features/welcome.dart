@@ -23,7 +23,7 @@ class _WelcomePageState extends State<WelcomePage> {
       image: deliveryPhoto,
       icon: Icons.delivery_dining_rounded,
       headline: 'من المطبخ لبابك',
-      description: 'حدّد موقعك وتابع حالة طلبك. وصّل بيخبرك لما يصير بالطريق.',
+      description: 'حدّد موقعك وتابع حالة طلبك. Wassel بيخبرك لما يصير بالطريق.',
     ),
   ];
   final pages = PageController();
@@ -79,7 +79,7 @@ class _WelcomePageState extends State<WelcomePage> {
                   ),
                   const SizedBox(width: 10),
                   const Text(
-                    'وصّل',
+                    'Wassel',
                     style: TextStyle(
                       color: brandCream,
                       fontSize: 25,

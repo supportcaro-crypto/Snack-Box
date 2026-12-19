@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Wassel (وصّل)</string>
+	<string>Wassel</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -67,7 +67,7 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>يستخدم وصّل موقعك لتحديد مكان توصيل الطلب.</string>
+	<string>يستخدم Wassel موقعك لتحديد مكان توصيل الطلب.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>يمكنك اختيار صورة لحسابك أو لمنتجات المطعم.</string>
 </dict>

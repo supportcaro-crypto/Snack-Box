@@ -131,41 +131,10 @@ class _AccountPageState extends State<AccountPage> {
                 ),
               ),
               ListTile(
-                leading: const Icon(Icons.notifications_outlined),
-                title: const Text('إشعارات تلغرام'),
-                onTap: busy
-                    ? null
-                    : () => run(() async {
-                        final config = await api.call('GET', 'config');
-                        if (config['telegram'] != true) {
-                          throw const WasselException(
-                            'ربط تلغرام غير متاح حاليًا',
-                          );
-                        }
-                        final result = await api.call('POST', 'telegram/link');
-                        if (!context.mounted) return;
-                        if (result['linked'] == true) {
-                          if (await confirm(context, 'إلغاء ربط تلغرام؟')) {
-                            await api.call('POST', 'telegram/unlink');
-                          }
-                          return;
-                        }
-                        final url = Uri.tryParse(
-                          result['url']?.toString() ?? '',
-                        );
-                        if (url == null ||
-                            url.scheme != 'https' ||
-                            url.host != 't.me') {
-                          throw const WasselException('تعذر فتح رابط تلغرام');
-                        }
-                        await openLink(context, url);
-                      }),
-              ),
-              ListTile(
                 leading: const Icon(Icons.logout),
                 title: const Text('تسجيل الخروج'),
                 onTap: () => action(context, () async {
-                  if (await confirm(context, 'تسجيل الخروج من وصّل؟')) {
+                  if (await confirm(context, 'تسجيل الخروج من Wassel؟')) {
                     await api.signOut();
                   }
                 }),

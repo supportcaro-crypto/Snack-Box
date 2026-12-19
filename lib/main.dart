@@ -1,3 +1,5 @@
+import 'features/market.dart';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -88,7 +90,7 @@ class WasselApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Wassel (وصّل)',
+    title: 'Wassel',
     debugShowCheckedModeBanner: false,
     locale: const Locale('ar'),
     supportedLocales: const [Locale('ar')],
@@ -114,7 +116,7 @@ class _StartupError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const Scaffold(
-    body: Empty('تعذر تشغيل وصّل. تأكد من إعدادات Firebase والخادم.'),
+    body: Empty('تعذر تشغيل Wassel. تأكد من إعدادات Firebase والخادم.'),
   );
 }
 
@@ -136,7 +138,7 @@ class _Splash extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               const Text(
-                'وصّل',
+                'Wassel',
                 style: TextStyle(
                   color: brandCream,
                   fontSize: 48,
@@ -244,7 +246,12 @@ class _SessionState extends State<_Session> {
       }
       return Live<Entry?>(profile, (user) {
         if (user == null) return SignInPage(widget.api, complete: true);
-        return _RoleHome(widget.api, user, key: ValueKey(user.value('role')));
+        return Market(
+          widget.api,
+          user,
+          legacy: () => _RoleHome(widget.api, user),
+          key: ValueKey(user.value('role')),
+        );
       });
     },
   );
@@ -364,7 +371,7 @@ class _RoleHomeState extends State<_RoleHome> {
     return ListenableBuilder(
       listenable: cart,
       builder: (context, _) => WasselScaffold(
-        title: tab == 0 && role == 'customer' ? 'وصّل' : tabs[tab].$1,
+        title: tab == 0 && role == 'customer' ? 'Wassel' : tabs[tab].$1,
         notifications: notifications,
         openNotifications: openNotifications,
         tabs: tabs,
