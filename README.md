@@ -52,3 +52,14 @@ flutter build ios --dart-define-from-file=firebase.ios.json
 flutter analyze
 flutter test
 ```
+
+## APK من GitHub Actions
+
+يبني مسار **Build Wassel Android APK** التطبيق عند تحديث ملفات Android أو Flutter
+على فرع التطبيق أو الفرع الرئيسي. بعد نجاح التشغيل، يظهر **Wassel-Android-APK**
+في قسم Artifacts. بعد دمج المسار على `main` يمكن تشغيله يدويًا من تبويب Actions.
+
+عند ترك متغيرات GitHub Actions فارغة، ينتج المسار نسخة محلية تجريبية. ابْنِ النسخة
+المتصلة بإضافة المفاتيح الستة من `firebase.example.json` كمتغيرات مستودع Android
+في **Settings → Secrets and variables → Actions → Variables**. صلاحيات حساب
+خدمة Firebase تبقى في Render.
