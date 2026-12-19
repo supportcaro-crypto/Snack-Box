@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 
@@ -54,6 +55,43 @@ class WasselData {
   final db = FirebaseFirestore.instance;
   final client = http.Client();
   Future<void>? _googleInitialization;
+  Future<void> _deviceOperation = Future.value();
+  String? _notificationToken;
+  bool _signingOut = false;
+
+  bool get supportsAndroidPush => WasselConfig.android;
+
+  Future<void> registerNotificationDevice(String token) {
+    final uid = auth.currentUser?.uid;
+    if (uid == null || _signingOut) return Future.value();
+    final operation = _deviceOperation.then((_) async {
+      if (auth.currentUser?.uid != uid ||
+          _signingOut ||
+          _notificationToken == token) {
+        return;
+      }
+      await call('PUT', 'notifications/device', {'token': token});
+      _notificationToken = token;
+    });
+    _deviceOperation = operation.then<void>((_) {}, onError: (Object _) {});
+    return operation;
+  }
+
+  Future<void> _detachNotifications() async {
+    await _deviceOperation.timeout(
+      const Duration(seconds: 4),
+      onTimeout: () {},
+    );
+    final token = _notificationToken;
+    _notificationToken = null;
+    if (token == null) return;
+    await Future.wait([
+      call('DELETE', 'notifications/device', {'token': token}),
+      // The server addresses devices by FCM registration token.
+      // ignore: deprecated_member_use
+      FirebaseMessaging.instance.deleteToken(),
+    ]).timeout(const Duration(seconds: 4));
+  }
 
   bool get usesUsernamePassword {
     final user = auth.currentUser;
@@ -93,10 +131,21 @@ class WasselData {
               (provider) => provider.providerId == 'google.com',
             ) ??
             false);
-    await auth.signOut();
-    if (clearGoogleSession) {
-      await _initializeGoogle();
-      await GoogleSignIn.instance.signOut();
+    if (_signingOut) return;
+    _signingOut = true;
+    try {
+      try {
+        await _detachNotifications();
+      } catch (_) {
+        // A transport error should still let the user leave the account.
+      }
+      await auth.signOut();
+      if (clearGoogleSession) {
+        await _initializeGoogle();
+        await GoogleSignIn.instance.signOut();
+      }
+    } finally {
+      _signingOut = false;
     }
   }
 

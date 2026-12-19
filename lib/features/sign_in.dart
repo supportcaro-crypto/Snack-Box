@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/brand.dart';
 import '../core/config.dart';
 import '../core/ui.dart';
 import '../core/wassel_data.dart';
@@ -83,24 +84,51 @@ class _SignInPageState extends State<SignInPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Center(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(24),
-                        child: Image.asset(
-                          'assets/wassel-icon.png',
-                          width: 112,
-                          height: 112,
+                    const SizedBox(
+                      height: 178,
+                      child: BrandPhoto(
+                        asset: deliveryPhoto,
+                        child: Padding(
+                          padding: EdgeInsets.all(20),
+                          child: Text(
+                            'وصّل',
+                            style: TextStyle(
+                              color: brandCream,
+                              fontSize: 42,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 18),
-                    Text(
-                      'وصّل',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.displaySmall
-                          ?.copyWith(fontWeight: FontWeight.w900),
-                    ),
                     const SizedBox(height: 22),
+                    Text(
+                      widget.complete
+                          ? 'كمّل حسابك'
+                          : registering
+                          ? 'إنشاء حساب'
+                          : 'أهلاً فيك',
+                      style: Theme.of(context).textTheme.headlineMedium
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 14),
+                    if (!creating && WasselConfig.googleSignInEnabled) ...[
+                      OutlinedButton.icon(
+                        onPressed: busy ? null : signInWithGoogle,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 49),
+                        ),
+                        icon: const Text(
+                          'G',
+                          style: TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        label: const Text('تسجيل الدخول باستخدام Google'),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     if (!widget.complete) ...[
                       TextFormField(
                         controller: username,
@@ -166,11 +194,6 @@ class _SignInPageState extends State<SignInPage> {
                             : 'تسجيل الدخول',
                       ),
                     ),
-                    if (!creating && WasselConfig.googleSignInEnabled)
-                      OutlinedButton(
-                        onPressed: busy ? null : signInWithGoogle,
-                        child: const Text('تسجيل الدخول باستخدام Google'),
-                      ),
                     TextButton(
                       onPressed: busy
                           ? null

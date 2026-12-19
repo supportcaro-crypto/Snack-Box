@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -11,6 +12,20 @@ val signingFile = rootProject.file("key.properties")
 if (signingFile.isFile) {
     signingFile.inputStream().use(signingProperties::load)
 }
+
+// Mirror the notebook's Dart build settings for native FCM startup.
+val dartDefines = providers.gradleProperty("dart-defines").orNull.orEmpty()
+    .split(",")
+    .filter(String::isNotBlank)
+    .map { String(Base64.getDecoder().decode(it), Charsets.UTF_8).split("=", limit = 2) }
+    .filter { it.size == 2 }
+    .associate { (key, value) -> key to value }
+val firebaseResources = mapOf(
+    "google_app_id" to "FIREBASE_APP_ID",
+    "google_api_key" to "FIREBASE_API_KEY",
+    "gcm_defaultSenderId" to "FIREBASE_MESSAGING_SENDER_ID",
+    "project_id" to "FIREBASE_PROJECT_ID",
+).mapValues { (_, key) -> dartDefines[key].orEmpty() }
 
 android {
     namespace = "app.supportcaro.wassel"
@@ -26,7 +41,10 @@ android {
         applicationId = "app.supportcaro.wassel"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = 26
+        if (firebaseResources.values.all(String::isNotBlank)) {
+            firebaseResources.forEach { (resource, value) -> resValue("string", resource, value) }
+        }
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)

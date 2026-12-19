@@ -4,10 +4,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'brand.dart';
 import 'wassel_data.dart';
 
+export 'brand.dart' show gold;
+
 const wine = Color(0xff491a31);
-const gold = Color(0xfff9c571);
 const canvas = Color(0xfffff8ef);
 
 String money(num value) => '${value.toStringAsFixed(2)} \$';
@@ -101,7 +103,9 @@ class Live<T> extends StatelessWidget {
       if (snapshot.hasError) return Empty(describeError(snapshot.error!));
       if (snapshot.connectionState == ConnectionState.waiting &&
           !snapshot.hasData) {
-        return const Center(child: CircularProgressIndicator());
+        return Center(
+          child: DeliveryMotion(color: Theme.of(context).colorScheme.primary),
+        );
       }
       return builder(snapshot.data as T);
     },

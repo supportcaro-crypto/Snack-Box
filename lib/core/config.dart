@@ -15,10 +15,10 @@ class WasselConfig {
   );
 
   static const requiredValues = [apiUrl, projectId, apiKey, appId, senderId];
+  static bool get android =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   static bool get googleSignInEnabled =>
-      !kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.android &&
-      googleWebClientId.isNotEmpty;
+      android && googleWebClientId.isNotEmpty;
 
   static bool get configured =>
       requiredValues.every((value) => value.isNotEmpty);

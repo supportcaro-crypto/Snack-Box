@@ -51,11 +51,12 @@ flutter build ios --dart-define-from-file=firebase.ios.json
    و`keyPassword`، ثم شغّل `flutter build apk --release --dart-define-from-file=firebase.android.json`.
    احتفظ بملف المفتاح وكلمات المرور خارج GitHub.
 
-ينتج `apk-builder` نسخة Release بمعمارية `arm64-v8a` باسم
-`Wassel-Android-unsigned.apk` لتوقيعها محليًا بالشهادة المسجّلة.
+يدعم إصدار Android الأجهزة بمعمارية `arm64-v8a` من Android 8.0 (API 26).
+ينتج `apk-builder` حزمة Release للتوقيع بالشهادة المسجّلة والنشر باسم `Wassel.apk`.
 
-دخول Google الجديد ينشئ حساب زبون بعد إكمال الملف الشخصي. حسابات اسم
-المستخدم وكلمة المرور الحالية تستمر بخيارها المعتاد.
+يتحقق السيرفر من حساب Google عند الدخول ويعرض لوحة الإدارة للحسابات
+المخوّلة. باقي حسابات Google تكمل الملف الشخصي للزبون. يفتح زر الجرس سجل
+إشعارات الطلبات والدعم وفيه خيار تفعيل تنبيهات Android.
 
 ## التحقق
 

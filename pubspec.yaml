@@ -1,7 +1,7 @@
 name: wassel
 description: Native food ordering and delivery for Wassel (وصّل).
 publish_to: none
-version: 1.0.1+2
+version: 1.1.0+3
 
 environment:
   sdk: ^3.14.3
@@ -24,6 +24,7 @@ dependencies:
   uuid: ^4.7.0
   material_ui: ^1.14.0
   google_sign_in: ^7.2.0
+  firebase_messaging: ^17.2.0
 
 dev_dependencies:
   flutter_test:
@@ -34,3 +35,17 @@ flutter:
   uses-material-design: true
   assets:
     - assets/wassel-icon.png
+    - assets/brand/menu.webp
+    - assets/brand/delivery.webp
+    - assets/brand/OFL-Tajawal.txt
+  fonts:
+    - family: Tajawal
+      fonts:
+        - asset: assets/brand/Tajawal-Regular.ttf
+          weight: 400
+        - asset: assets/brand/Tajawal-Medium.ttf
+          weight: 500
+        - asset: assets/brand/Tajawal-Bold.ttf
+          weight: 700
+        - asset: assets/brand/Tajawal-ExtraBold.ttf
+          weight: 800

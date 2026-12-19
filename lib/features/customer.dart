@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import '../core/brand.dart';
 import '../core/ui.dart';
 import '../core/wassel_data.dart';
 import 'location.dart';
@@ -44,54 +45,22 @@ class _CustomerMenuState extends State<CustomerMenu> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(26),
-                    gradient: const LinearGradient(
-                      colors: [Color(0xff352034), Color(0xff751f47)],
+                const SizedBox(
+                  height: 208,
+                  child: BrandPhoto(
+                    asset: menuPhoto,
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.fromSTEB(23, 0, 23, 20),
+                      child: Text(
+                        'شو عبالك\nتطلب اليوم؟',
+                        style: TextStyle(
+                          color: brandCream,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 32,
+                          height: 1.06,
+                        ),
+                      ),
                     ),
-                  ),
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        left: 10,
-                        top: 8,
-                        bottom: 8,
-                        child: Opacity(
-                          opacity: .86,
-                          child: Image.asset(
-                            'assets/wassel-icon.png',
-                            width: 110,
-                          ),
-                        ),
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(126, 28, 22, 28),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'وصّل',
-                              style: TextStyle(
-                                color: gold,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 13,
-                              ),
-                            ),
-                            SizedBox(height: 8),
-                            Text(
-                              'شو عبالك\nتطلب اليوم؟',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 27,
-                                height: 1.24,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
                   ),
                 ),
                 const SizedBox(height: 16),
