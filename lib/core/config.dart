@@ -10,18 +10,21 @@ class WasselConfig {
   );
   static const bucket = String.fromEnvironment('FIREBASE_STORAGE_BUCKET');
 
-  static const values = [apiUrl, projectId, apiKey, appId, senderId, bucket];
+  static const requiredValues = [apiUrl, projectId, apiKey, appId, senderId];
+  static bool get uploadsEnabled => bucket.isNotEmpty;
 
-  static bool get declared => values.any((value) => value.isNotEmpty);
-  static bool get configured => values.every((value) => value.isNotEmpty);
+  static bool get declared =>
+      uploadsEnabled || requiredValues.any((value) => value.isNotEmpty);
+  static bool get configured =>
+      requiredValues.every((value) => value.isNotEmpty);
 
   static Future<void> initialize() => Firebase.initializeApp(
-    options: const FirebaseOptions(
+    options: FirebaseOptions(
       apiKey: apiKey,
       appId: appId,
       messagingSenderId: senderId,
       projectId: projectId,
-      storageBucket: bucket,
+      storageBucket: uploadsEnabled ? bucket : null,
     ),
   );
 }

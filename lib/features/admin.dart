@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../core/config.dart';
 import '../core/ui.dart';
 import '../core/wassel_data.dart';
 import 'account.dart';
@@ -65,13 +66,13 @@ class _ProductEditorState extends State<_ProductEditor> {
     text: widget.item?.value('category'),
   );
   late final price = TextEditingController(text: widget.item?.value('price'));
-  late String image = widget.item?.value('img') ?? '';
+  late final image = TextEditingController(text: widget.item?.value('img'));
   late bool available = widget.item?.enabled('available') ?? true;
   bool busy = false;
 
   @override
   void dispose() {
-    for (final field in [name, desc, category, price]) {
+    for (final field in [name, desc, category, price, image]) {
       field.dispose();
     }
     super.dispose();
@@ -91,31 +92,47 @@ class _ProductEditorState extends State<_ProductEditor> {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        if (image.isNotEmpty)
+        if (image.text.trim().isNotEmpty)
           ClipRRect(
             borderRadius: BorderRadius.circular(16),
-            child: ProductArt(Entry('', {'img': image}), height: 130),
+            child: ProductArt(
+              Entry('', {'img': image.text.trim()}),
+              height: 130,
+            ),
           ),
         Wrap(
           spacing: 8,
           children: [
-            TextButton.icon(
-              onPressed: busy
-                  ? null
-                  : () => run(() async {
-                      final url = await chooseImage(widget.api, 'product');
-                      if (url != null && mounted) setState(() => image = url);
-                    }),
-              icon: const Icon(Icons.photo),
-              label: const Text('اختيار صورة'),
-            ),
-            if (image.isNotEmpty)
+            if (WasselConfig.uploadsEnabled)
+              TextButton.icon(
+                onPressed: busy
+                    ? null
+                    : () => run(() async {
+                        final url = await chooseImage(widget.api, 'product');
+                        if (url != null && mounted) {
+                          setState(() => image.text = url);
+                        }
+                      }),
+                icon: const Icon(Icons.photo),
+                label: const Text('اختيار صورة'),
+              ),
+            if (image.text.trim().isNotEmpty)
               TextButton(
-                onPressed: busy ? null : () => setState(() => image = ''),
+                onPressed: busy ? null : () => setState(image.clear),
                 child: const Text('حذف الصورة'),
               ),
           ],
         ),
+        TextField(
+          controller: image,
+          keyboardType: TextInputType.url,
+          textDirection: TextDirection.ltr,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            labelText: 'رابط صورة HTTPS (اختياري)',
+          ),
+        ),
+        const SizedBox(height: 12),
         for (final field in [
           (name, 'اسم المنتج'),
           (desc, 'الوصف'),
@@ -150,6 +167,14 @@ class _ProductEditorState extends State<_ProductEditor> {
                       'أدخل اسم المنتج وسعرًا صالحًا',
                     );
                   }
+                  final imageUrl = image.text.trim();
+                  final uri = Uri.tryParse(imageUrl);
+                  if (imageUrl.isNotEmpty &&
+                      (uri == null ||
+                          uri.scheme != 'https' ||
+                          uri.host.isEmpty)) {
+                    throw const WasselException('أدخل رابط صورة يبدأ بـ HTTPS');
+                  }
                   await widget.api.call(
                     'PUT',
                     'products/${Uri.encodeComponent(widget.item?.id ?? 'new')}',
@@ -158,7 +183,7 @@ class _ProductEditorState extends State<_ProductEditor> {
                       'desc': desc.text,
                       'category': category.text,
                       'price': cost,
-                      'img': image,
+                      'img': imageUrl,
                       'available': available,
                     },
                   );

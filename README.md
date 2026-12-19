@@ -22,14 +22,15 @@ flutter run
 
 ## إعداد النسخة المتصلة
 
-1. في مشروع Firebase الحالي `snack-box-2027`، سجّل تطبيق Android وتطبيق iOS
+1. في مشروع Firebase، سجّل تطبيق Android وتطبيق iOS
    بالمعرّف `app.supportcaro.wassel`. استخدم مشروعًا اختباريًا مستقلًا أثناء التحقق.
-2. فعّل Email/Password في Authentication وفعّل Cloud Firestore وCloud Storage.
+2. فعّل Email/Password في Authentication وفعّل Cloud Firestore. تكفي خطة Spark للحسابات والبيانات.
    راجع القواعد وطريقة النشر في مستودع السيرفر قبل استبدال قواعد المشروع الفعلي.
 3. انشر السيرفر على Render. خذ عنوان HTTPS الأساسي للخدمة من لوحة Render.
 4. انسخ `firebase.example.json` إلى `firebase.android.json` أو `firebase.ios.json`.
    عبّئ `WASSEL_API_URL` بعنوان السيرفر و`FIREBASE_API_KEY` و`FIREBASE_APP_ID`
-   من تسجيل التطبيق الموافق للمنصة. راجع معرّف المشروع ومعرّف المرسل واسم الـ bucket.
+   من تسجيل التطبيق الموافق للمنصة. راجع معرّف المشروع ومعرّف المرسل.
+   اترك `FIREBASE_STORAGE_BUCKET` فارغًا على Spark. يمكنك إدخال روابط HTTPS للصور.
    إعدادات التطبيق العلنية تدخل في تسليم Flutter. بيانات حساب الخدمة الخاصة تدخل
    في إعدادات Render فقط.
 5. شغّل المشروع على الجهاز أو ابنِ الحزمة التالية. يحتاج بناء iOS إلى macOS وXcode
@@ -44,7 +45,7 @@ flutter build ios --dart-define-from-file=firebase.ios.json
 للتوزيع العام على Android اضبط توقيع الإصدار ثم استخدم
 `flutter build appbundle --release --dart-define-from-file=firebase.android.json`.
 يمكن توزيع نسخ الاختبار على المختبِرين عبر Firebase App Distribution بعد تسجيلها.
-يستضيف Render الـ API، ويستضيف Firebase الحسابات والبيانات وملفات الصور.
+يستضيف Render الـ API ويستضيف Firebase الحسابات والبيانات. رفع ملفات الصور اختياري ويتطلب Cloud Storage على Blaze.
 
 ## التحقق
 
@@ -60,6 +61,6 @@ flutter test
 بعد نجاح مسار **Build Wassel APK from notebook** يظهر ملف
 **Wassel-Android-APK** في قسم Artifacts في GitHub Actions.
 
-اترك متغيرات البناء فارغة لتجربة التطبيق محليًا، أو أضف القيم الست من
+اترك متغيرات البناء فارغة لتجربة التطبيق محليًا، أو أضف القيم المطلوبة من
 `firebase.example.json` كمتغيرات في مستودع `apk-builder` لتوصيله بـ Firebase
 وRender. يبقى سر حساب خدمة Firebase في Render.
