@@ -30,3 +30,12 @@ serviceAccountKey.json
 
 # Generated locally
 /.firebase/
+
+# Flutter build output and local configuration
+.dart_tool/
+.flutter-plugins-dependencies
+.packages
+/build/
+*.iml
+firebase.android.json
+firebase.ios.json

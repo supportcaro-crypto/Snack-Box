@@ -1,21 +1,66 @@
-# Snack-Box
+# Wassel (وصّل)
 
-**سناك بوكس** · SupportCaro
+تطبيق طلب وجبات وتوصيل مبني بـ Flutter لـ Android وiOS. شاشاته عربية من اليمين
+إلى اليسار، وفيه حسابات للزبون والإدارة والسائق.
 
-تجمع [واجهة المتجر](index.html) العرض وسلة الطلبات والتفاعل مع خدمات البيانات داخل ملف واحد.
+- `lib/core/` يحتوي الاتصال بـ Firebase والـ API ومكوّنات الواجهة.
+- `lib/features/` يحتوي القائمة والسلة والموقع والطلبات والإدارة وحساب المستخدم والدعم.
+- `android/` و`ios/` يحتويان إعدادات التطبيق وأيقونة وصّل.
+- `legacy/` يحتفظ بالواجهة القديمة كمرجع تجريبي مع فصل HTML وCSS وJavaScript.
+- [Snack-Box-Server](https://github.com/supportcaro-crypto/Snack-Box-Server)
+  يحتوي الـ API وقواعد Firebase وتعليمات Render.
 
-## قبل نشر تحديث
+## تجربة Android على جهاز
 
-- اختبر عرض المنتجات والسلة على شاشة هاتف وشاشة كبيرة.
-- راجع حفظ الاختيارات محليًا واستعادتها بعد إعادة فتح الصفحة.
-- استخدم بيئة اختبار منفصلة عند تجربة إرسال الطلبات.
+يبدأ البناء بدون إعدادات في وضع التجربة المحلية. التصفح والسلة وإرسال الطلب
+التجريبي يعملون ببيانات محلية. لتشغيل هذا الوضع على جهاز Android موصول
 
-## هيكل المشروع
+```sh
+flutter pub get
+flutter run
+```
 
-ملف `index.html` هو نقطة الدخول. لا توجد خطوة تجميع محلية معرّفة في المستودع. حافظ على مسار الصفحة ومراجع الموارد الخارجية.
+## إعداد النسخة المتصلة
 
-## تجربة المتجر
+1. في مشروع Firebase، سجّل تطبيق Android وتطبيق iOS
+   بالمعرّف `app.supportcaro.wassel`. استخدم مشروعًا اختباريًا مستقلًا أثناء التحقق.
+2. فعّل Email/Password في Authentication وفعّل Cloud Firestore. تكفي خطة Spark للحسابات والبيانات.
+   راجع القواعد وطريقة النشر في مستودع السيرفر قبل استبدال قواعد المشروع الفعلي.
+3. انشر السيرفر على Render. خذ عنوان HTTPS الأساسي للخدمة من لوحة Render.
+4. انسخ `firebase.example.json` إلى `firebase.android.json` أو `firebase.ios.json`.
+   عبّئ `WASSEL_API_URL` بعنوان السيرفر و`FIREBASE_API_KEY` و`FIREBASE_APP_ID`
+   من تسجيل التطبيق الموافق للمنصة. راجع معرّف المشروع ومعرّف المرسل.
+   اترك `FIREBASE_STORAGE_BUCKET` فارغًا على Spark. يمكنك إدخال روابط HTTPS للصور.
+   إعدادات التطبيق العلنية تدخل في تسليم Flutter. بيانات حساب الخدمة الخاصة تدخل
+   في إعدادات Render فقط.
+5. شغّل المشروع على الجهاز أو ابنِ الحزمة التالية. يحتاج بناء iOS إلى macOS وXcode
+   وتوقيع Apple للتثبيت على جهاز.
 
-افتح [وضع التجربة](https://supportcaro-crypto.github.io/Snack-Box/?demo=customer) وبدّل بين الزبون والإدارة والسائق من الشريط العلوي. يستخدم العرض بيانات محلية في التبويب نفسه عبر `demo/store.js`. إغلاق التبويب ينهي التجربة. لا يتصل العرض بقاعدة Firebase ولا يرسل إشعارات أو دفعات. تبقى الصفحة بدون معامل `demo` مخصصة لتسجيل الدخول العادي.
+```sh
+flutter run --dart-define-from-file=firebase.android.json
+flutter build apk --debug --dart-define-from-file=firebase.android.json
+flutter build ios --dart-define-from-file=firebase.ios.json
+```
 
-صور المنتجات التجريبية من Unsplash.
+للتوزيع العام على Android اضبط توقيع الإصدار ثم استخدم
+`flutter build appbundle --release --dart-define-from-file=firebase.android.json`.
+يمكن توزيع نسخ الاختبار على المختبِرين عبر Firebase App Distribution بعد تسجيلها.
+يستضيف Render الـ API ويستضيف Firebase الحسابات والبيانات. رفع ملفات الصور اختياري ويتطلب Cloud Storage على Blaze.
+
+## التحقق
+
+```sh
+flutter analyze
+flutter test
+```
+
+## APK عبر apk-builder
+
+ملف `notebooks/build-wassel-android.ipynb` يبني Flutter من نسخة المشروع التي
+يجهّزها مستودع [apk-builder](https://github.com/supportcaro-crypto/apk-builder).
+بعد نجاح مسار **Build Wassel APK from notebook** يظهر ملف
+**Wassel-Android-APK** في قسم Artifacts في GitHub Actions.
+
+اترك متغيرات البناء فارغة لتجربة التطبيق محليًا، أو أضف القيم المطلوبة من
+`firebase.example.json` كمتغيرات في مستودع `apk-builder` لتوصيله بـ Firebase
+وRender. يبقى سر حساب خدمة Firebase في Render.
