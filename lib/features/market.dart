@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:uuid/uuid.dart';
@@ -701,8 +703,180 @@ class _MarketState extends State<Market> {
     ]);
   }
 
+  static const payoutSchedule =
+      'تحوّل الإدارة مستحقات المطاعم يدويًا عبر شام كاش يوميًا من ١٠ مساءً حتى منتصف الليل بتوقيت سوريا.';
+
+  Widget codeCard(Json code) => Column(
+    children: [
+      if (code['image'] case final String image)
+        Image.memory(
+          base64Decode(image),
+          width: 220,
+          height: 220,
+          fit: BoxFit.contain,
+          semanticLabel: 'باركود شام كاش',
+        ),
+      SelectableText(code['address'] as String),
+      TextButton.icon(
+        icon: const Icon(Icons.copy),
+        label: const Text('نسخ رقم الحساب'),
+        onPressed: () =>
+            Clipboard.setData(ClipboardData(text: code['address'])),
+      ),
+    ],
+  );
+
+  Future<void> editCode(String path, {String address = ''}) async {
+    final entered = await ask('رقم حساب شام كاش أو عنوانه', initial: address);
+    if (entered == null || entered.isEmpty || !mounted) return;
+    await action(context, () async {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 900,
+        maxHeight: 900,
+        imageQuality: 85,
+      );
+      if (file == null || !mounted) return;
+      final image = await file.readAsBytes();
+      if (image.length > 330000) {
+        throw const WasselException('اختر صورة JPG أو PNG أصغر للباركود');
+      }
+      if (!mounted ||
+          !await confirm(
+            context,
+            'هل الباركود ورقم الحساب يعودان لنفس محفظة شام كاش؟',
+          ))
+        return;
+      await send(path, {'address': entered, 'image': base64Encode(image)});
+    });
+  }
+
+  Future<void> showCode(String endpoint, String title) =>
+      action(context, () async {
+        final code = await widget.api.call('GET', endpoint);
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(title),
+            content: SingleChildScrollView(
+              child: code.isEmpty
+                  ? const Text('استخدم عنوان الدفع المبيّن على الفاتورة')
+                  : codeCard(code),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إغلاق'),
+              ),
+            ],
+          ),
+        );
+      });
+
+  Future<void> payoutDetails(String uid, String name) =>
+      action(context, () async {
+        final destination = await widget.api.call(
+          'GET',
+          'market/payout-profile/$uid',
+        );
+        if (!mounted) return;
+        final isAdmin = role == 'admin';
+        final exists = destination['address'] != null;
+        final verified = destination['verified'] == true;
+        final operation = await showDialog<String>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(name),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(payoutSchedule),
+                  Text('الرصيد ${destination["balance"]} ل.س'),
+                  Text(
+                    !exists
+                        ? 'لم يُرفع باركود بعد'
+                        : verified
+                        ? 'الهوية والباركود معتمدان'
+                        : 'بانتظار التحقق من الهوية والباركود',
+                  ),
+                  if (exists) codeCard(destination),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إغلاق'),
+              ),
+              if (!isAdmin)
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, 'edit'),
+                  child: const Text('رفع أو تغيير الباركود'),
+                ),
+              if (isAdmin && exists)
+                OutlinedButton(
+                  onPressed: () => Navigator.pop(ctx, 'review'),
+                  child: Text(
+                    verified ? 'إلغاء الاعتماد' : 'تأكيد الهوية والباركود',
+                  ),
+                ),
+              if (isAdmin && verified)
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, 'record'),
+                  child: const Text('تسجيل حوالة منفّذة'),
+                ),
+            ],
+          ),
+        );
+        if (operation == null || !mounted) return;
+        final details = {'uid': uid, 'revision': destination['revision']};
+        switch (operation) {
+          case 'edit':
+            await editCode(
+              'payout-profile',
+              address: destination['address'] ?? '',
+            );
+          case 'review':
+            if (await confirm(
+              context,
+              verified
+                  ? 'إلغاء اعتماد بيانات هذا المطعم؟'
+                  : 'هل تحققت من هوية صاحب المطعم وطابقت اسمه ورقمه والباركود؟',
+            )) {
+              await send('payout-review', {...details, 'verified': !verified});
+            }
+          case 'record':
+            final sum = await ask(
+              'المبلغ المحوّل فعليًا من شام كاش',
+              numeric: true,
+            );
+            if (sum == null || !mounted) return;
+            final reference = await ask('رقم الحوالة المنفّذة في شام كاش');
+            if (reference == null ||
+                !mounted ||
+                !await confirm(
+                  context,
+                  'تسجيل حوالة $sum ل.س وخصمها من مستحقات المطعم؟',
+                ))
+              return;
+            await send('record-payout', {
+              ...details,
+              'amount': int.tryParse(sum),
+              'reference': reference,
+            });
+        }
+      });
+
   Widget admin() => page([
     hero('إدارة Wassel', 'أجرة التوصيل الحالية ${data!["fee"]} ل.س'),
+    button(
+      'عرض باركود الشحن الحالي',
+      () => showCode('market/deposit-code', 'باركود الإدارة'),
+    ),
+    button('ضبط رقم وباركود الشحن', () => editCode('deposit-code')),
+    const Padding(padding: EdgeInsets.all(12), child: Text(payoutSchedule)),
     button('تحديد حصة المندوب', () async {
       final s = await ask('أجرة التوصيل بالليرة', numeric: true);
       if (s != null) await send('fee', {'fee': int.tryParse(s)});
@@ -715,6 +889,11 @@ class _MarketState extends State<Market> {
               title: Text(p['name'] ?? ''),
               subtitle: Text(roles[p['role']] ?? ''),
             ),
+            if (p['role'] == 'restaurant')
+              button(
+                'اعتماد الهوية وتسوية المستحقات',
+                () => payoutDetails(p['id'], p['name'] ?? 'المطعم'),
+              ),
             if (p['request'] != null) ...[
               Text('طلب تفعيل ${roles[p["request"]]}'),
               Row(
@@ -738,6 +917,22 @@ class _MarketState extends State<Market> {
       'الرصيد المتاح • ${widget.user.value("name")}',
       icon: 'wallet',
     ),
+    if (role == 'restaurant')
+      Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(payoutSchedule),
+            const Text(
+              'ثبّت باركود شام كاش ورقم حسابك مع الإدارة لإتمام التحقق من هويتك.',
+            ),
+            button(
+              'بيانات استلام المستحقات',
+              () => payoutDetails(widget.user.id, 'استلام مستحقات المطعم'),
+            ),
+          ],
+        ),
+      ),
     Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -777,6 +972,14 @@ class _MarketState extends State<Market> {
             Text('فاتورة ${b["amount"]} ل.س • ${b["id"]}'),
             Text('تنتهي ${DateTime.parse(b["expiresAt"]).toLocal()}'),
             SelectableText(b['identifier']),
+            if (b['depositCode'] != null)
+              button(
+                'عرض باركود الإدارة',
+                () => showCode(
+                  'market/invoice-code/${b["id"]}',
+                  'باركود دفع الفاتورة',
+                ),
+              ),
             OutlinedButton.icon(
               icon: const Icon(Icons.copy),
               label: const Text('نسخ عنوان شام كاش'),
@@ -801,7 +1004,11 @@ class _MarketState extends State<Market> {
         leading: glyph('wallet'),
         title: Text('${h["delta"]} ل.س'),
         subtitle: Text(
-          '${(h["id"] as String).startsWith("deposit-") ? "شحن شام كاش" : "طلب"} • ${DateTime.fromMillisecondsSinceEpoch(h["at"])}',
+          '${(h["id"] as String).startsWith("deposit-")
+              ? "شحن شام كاش"
+              : (h["id"] as String).startsWith("payout-")
+              ? "تحويل يدوي • ${h["reference"]}"
+              : "طلب"} • ${DateTime.fromMillisecondsSinceEpoch(h["at"])}',
         ),
       ),
   ]);
