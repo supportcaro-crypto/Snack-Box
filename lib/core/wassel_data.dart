@@ -1,0 +1,131 @@
+import 'dart:convert';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' as http;
+
+typedef Json = Map<String, dynamic>;
+
+class Entry {
+  const Entry(this.id, this.data);
+  final String id;
+  final Json data;
+
+  String value(String key, [String fallback = '']) =>
+      data[key]?.toString() ?? fallback;
+  double number(String key) => double.tryParse(value(key)) ?? 0;
+  bool enabled(String key) => data[key] != false;
+  DateTime? date(String key) {
+    final value = data[key];
+    return switch (value) {
+      Timestamp time => time.toDate(),
+      int time when time > 0 => DateTime.fromMillisecondsSinceEpoch(time),
+      _ => null,
+    };
+  }
+}
+
+class AccountRequired implements Exception {}
+
+class WasselException implements Exception {
+  const WasselException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+class WasselData {
+  WasselData(String apiUrl) : origin = Uri.parse(apiUrl) {
+    if (origin.scheme != 'https' ||
+        !origin.hasAuthority ||
+        origin.userInfo.isNotEmpty ||
+        origin.hasQuery ||
+        origin.hasFragment ||
+        (origin.path.isNotEmpty && origin.path != '/')) {
+      throw const WasselException('أدخل عنوان HTTPS لخادم وصّل');
+    }
+  }
+
+  final Uri origin;
+  final auth = FirebaseAuth.instance;
+  final db = FirebaseFirestore.instance;
+  final client = http.Client();
+
+  static String email(String username) =>
+      '${username.trim().toLowerCase()}@snackbox.app';
+
+  Future<Json> call(String method, String path, [Json? body]) async {
+    final token = await auth.currentUser?.getIdToken();
+    if (token == null) throw AccountRequired();
+    final request = http.Request(method, origin.resolve('/api/$path'))
+      ..headers['Authorization'] = 'Bearer $token';
+    if (body != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(body);
+    }
+    final response = await client
+        .send(request)
+        .then(http.Response.fromStream)
+        .timeout(const Duration(seconds: 35));
+    final Json result;
+    try {
+      result = jsonDecode(utf8.decode(response.bodyBytes)) as Json;
+    } catch (_) {
+      throw const WasselException('الخادم غير متاح حاليًا، حاول مجددًا');
+    }
+    if (response.statusCode >= 400) {
+      throw WasselException(result['error']?.toString() ?? 'تعذر تنفيذ الطلب');
+    }
+    return result;
+  }
+
+  Entry? _entry(DocumentSnapshot<Json> doc) {
+    final fields = doc.data();
+    return fields == null ? null : Entry(doc.id, fields);
+  }
+
+  Stream<Entry?> profile(String uid) =>
+      db.collection('users').doc(uid).snapshots().map(_entry);
+  Stream<Entry?> setting(String name) =>
+      db.collection('settings').doc(name).snapshots().map(_entry);
+  Stream<List<Entry>> rows(Query<Json> query) => query.snapshots().map(
+    (snapshot) =>
+        snapshot.docs.map((doc) => Entry(doc.id, doc.data())).toList(),
+  );
+  Stream<List<Entry>> products() => rows(db.collection('products')).map(
+    (items) =>
+        items..sort((a, b) => a.value('name').compareTo(b.value('name'))),
+  );
+
+  Stream<List<Entry>> orders(Entry user) {
+    final orders = db.collection('orders');
+    final query = switch (user.value('role')) {
+      'admin' => orders,
+      'driver' => orders.where('driverId', isEqualTo: user.id),
+      _ => orders.where('userId', isEqualTo: user.id),
+    };
+    return rows(query).map(
+      (items) => items
+        ..sort(
+          (a, b) => (b.date('createdAt') ?? DateTime.now()).compareTo(
+            a.date('createdAt') ?? DateTime.now(),
+          ),
+        ),
+    );
+  }
+
+  Stream<List<Entry>> drivers() =>
+      rows(db.collection('users').where('role', isEqualTo: 'driver'));
+  Stream<List<Entry>> chats() =>
+      rows(db.collection('supportChats').orderBy('lastAt', descending: true));
+  Stream<List<Entry>> messages(String uid) => rows(
+    db
+        .collection('supportChats')
+        .doc(uid)
+        .collection('messages')
+        .orderBy('createdAt', descending: true)
+        .limit(200),
+  );
+
+  void close() => client.close();
+}
