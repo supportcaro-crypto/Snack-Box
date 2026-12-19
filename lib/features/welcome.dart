@@ -23,7 +23,7 @@ class _WelcomePageState extends State<WelcomePage> {
       image: deliveryPhoto,
       icon: Icons.delivery_dining_rounded,
       headline: 'من المطبخ لبابك',
-      description: 'حدّد موقعك وتابع حالة طلبك. Wassel بيخبرك لما يصير بالطريق.',
+      description: 'اكتب عنوانك وتابع حالة طلبك. وصّل بيخبرك لما يصير بالطريق.',
     ),
   ];
   final pages = PageController();
@@ -79,7 +79,7 @@ class _WelcomePageState extends State<WelcomePage> {
                   ),
                   const SizedBox(width: 10),
                   const Text(
-                    'Wassel',
+                    'وصّل',
                     style: TextStyle(
                       color: brandCream,
                       fontSize: 25,
@@ -115,7 +115,7 @@ class _WelcomePageState extends State<WelcomePage> {
                               child: CircleAvatar(
                                 radius: 27,
                                 backgroundColor: brandCream,
-                                foregroundColor: brandPlum,
+                                foregroundColor: navy,
                                 child: Icon(slide.icon, size: 28),
                               ),
                             ),
@@ -172,7 +172,7 @@ class _WelcomePageState extends State<WelcomePage> {
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(53),
                     backgroundColor: gold,
-                    foregroundColor: brandPlum,
+                    foregroundColor: navy,
                   ),
                   icon: const Icon(Icons.arrow_forward_rounded),
                   label: const Text('هيا بنا'),

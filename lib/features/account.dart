@@ -5,6 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../core/ui.dart';
+import '../core/appearance.dart';
+import '../core/icons.dart';
+import '../core/roles.dart';
 import '../core/wassel_data.dart';
 
 Future<String?> chooseImage(WasselData api, String kind) async {
@@ -26,7 +29,8 @@ Future<String?> chooseImage(WasselData api, String kind) async {
 }
 
 class AccountPage extends StatefulWidget {
-  const AccountPage(this.api, this.user, {super.key});
+  const AccountPage(this.api, this.user, {this.openLegacy, super.key});
+  final VoidCallback? openLegacy;
   final WasselData api;
   final Entry user;
   @override
@@ -35,6 +39,7 @@ class AccountPage extends StatefulWidget {
 
 class _AccountPageState extends State<AccountPage> {
   bool busy = false;
+  String requested = 'restaurant';
 
   Future<void> run(Future<void> Function() work, {String? success}) async {
     if (busy) return;
@@ -66,6 +71,12 @@ class _AccountPageState extends State<AccountPage> {
                 user.value('name', user.value('username')),
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
+              Text(
+                roles[role] ?? role,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
               if (user.value('username').isNotEmpty)
                 Text(user.value('username'), textDirection: TextDirection.ltr),
               Wrap(
@@ -95,6 +106,51 @@ class _AccountPageState extends State<AccountPage> {
             ],
           ),
         ),
+        Card(
+          child: SwitchListTile(
+            secondary: LineIcon(
+              appearance.value == ThemeMode.dark ? 'moon' : 'sun',
+            ),
+            title: const Text('الوضع الداكن'),
+            value: appearance.value == ThemeMode.dark,
+            onChanged: busy ? null : (dark) => run(() => setDark(dark)),
+          ),
+        ),
+        if (role == 'customer')
+          Card(
+            child: user.value('request').isNotEmpty
+                ? ListTile(
+                    leading: const LineIcon('clock'),
+                    title: Text(
+                      'طلب اعتماد ${roles[user.value('request')]} قيد المراجعة',
+                    ),
+                  )
+                : ExpansionTile(
+                    leading: const LineIcon('shop'),
+                    title: const Text('العمل مع وصّل'),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      RoleOptions(
+                        requested,
+                        busy
+                            ? null
+                            : (value) => setState(() => requested = value),
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: busy
+                            ? null
+                            : () => run(() async {
+                                await api.call('POST', 'market/request', {
+                                  'role': requested,
+                                });
+                              }, success: 'أرسلنا طلبك للإدارة'),
+                        child: const Text('إرسال طلب الاعتماد'),
+                      ),
+                    ],
+                  ),
+          ),
         if (role == 'driver')
           Panel(
             child: SwitchListTile(
@@ -113,14 +169,14 @@ class _AccountPageState extends State<AccountPage> {
           child: Column(
             children: [
               ListTile(
-                leading: const Icon(Icons.edit_outlined),
+                leading: const LineIcon('edit'),
                 title: const Text('بيانات الحساب'),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => _ProfilePage(api, user)),
                 ),
               ),
               ListTile(
-                leading: const Icon(Icons.support_agent),
+                leading: const LineIcon('chat'),
                 title: const Text('الدعم'),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
@@ -130,8 +186,15 @@ class _AccountPageState extends State<AccountPage> {
                   ),
                 ),
               ),
+              if (widget.openLegacy != null)
+                ListTile(
+                  leading: const LineIcon('box'),
+                  title: const Text('السجل والخدمات السابقة'),
+                  onTap: widget.openLegacy,
+                ),
+              const Divider(),
               ListTile(
-                leading: const Icon(Icons.logout),
+                leading: const LineIcon('power'),
                 title: const Text('تسجيل الخروج'),
                 onTap: () => action(context, () async {
                   if (await confirm(context, 'تسجيل الخروج من Wassel؟')) {
@@ -243,7 +306,7 @@ class _ProfilePageState extends State<_ProfilePage> {
           if (widget.user.value('role') == 'driver')
             (vehicle, 'نوع المركبة أو رقم اللوحة', false),
           if (widget.api.usesUsernamePassword) ...[
-            (currentPassword, 'كلمة المرور الحالية لتغيير بيانات الدخول', true),
+            (currentPassword, 'كلمة المرور الحالية', true),
             (newPassword, 'كلمة مرور جديدة', true),
           ],
         ])
@@ -252,7 +315,24 @@ class _ProfilePageState extends State<_ProfilePage> {
             child: TextField(
               controller: field.$1,
               obscureText: field.$3,
-              decoration: InputDecoration(labelText: field.$2),
+              keyboardType: field.$1 == phone
+                  ? TextInputType.phone
+                  : TextInputType.text,
+              decoration: InputDecoration(
+                labelText: field.$2,
+                prefixIcon: Padding(
+                  padding: const EdgeInsets.all(13),
+                  child: LineIcon(
+                    field.$3
+                        ? 'lock'
+                        : field.$1 == phone
+                        ? 'phone'
+                        : field.$1 == vehicle
+                        ? 'bike'
+                        : 'user',
+                  ),
+                ),
+              ),
             ),
           ),
         FilledButton(onPressed: busy ? null : save, child: const Text('حفظ')),

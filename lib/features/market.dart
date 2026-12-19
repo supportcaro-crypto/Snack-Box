@@ -4,7 +4,11 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+
+import '../core/icons.dart';
+import '../core/roles.dart';
+import 'market_forms.dart';
+
 import 'package:image_picker/image_picker.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
@@ -17,28 +21,6 @@ import 'account.dart';
 import 'location.dart';
 import 'notifications.dart';
 
-const roles = {
-  'customer': 'زبون',
-  'restaurant': 'مطعم',
-  'driver': 'مندوب توصيل',
-  'admin': 'الإدارة',
-};
-const paths = {
-  'customer': 'M5 8H19L21 21H3L5 8ZM8 10V6A4 4 0 0 1 16 6V10',
-  'restaurant': 'M4 11V21H20V11M3 4H21L23 10Q20 14 17 10Q14 14 12 10Q9 14 6 10Q3 14 1 10ZM9 21V15H15V21',
-  'driver': 'M2 6H14V17H8M14 9H19L22 13V17H20M14 17H16M1 10H9M2 13H6M8 18A2 2 0 1 0 4 18A2 2 0 1 0 8 18M20 18A2 2 0 1 0 16 18A2 2 0 1 0 20 18',
-  'wallet': 'M21 9V6H5A2 2 0 0 1 5 2H18V6M3 4V19Q3 21 5 21H21V16M22 10H16A3 3 0 0 0 16 16H22ZM16 13H17',
-  'map': 'M19 9Q19 14 12 22Q5 14 5 9A7 7 0 0 1 19 9ZM15 9A3 3 0 1 1 9 9A3 3 0 1 1 15 9',
-  'orders': 'M5 2H19V22L15 19L12 22L9 19L5 22ZM9 8H15M9 12H14',
-  'profile': 'M16 7A4 4 0 1 1 8 7A4 4 0 1 1 16 7M4 21A8 7 0 0 1 20 21',
-  'bell': 'M3 18H21L19 15V10A7 7 0 0 0 5 10V15ZM10 21Q12 23 14 21M12 1V3',
-};
-Widget glyph(String key, [Color color = brandRose]) => SvgPicture.string(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${paths[key]}" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  width: 26,
-  height: 26,
-  colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-);
 List<Json> list(dynamic value) => (value as List? ?? []).cast<Json>();
 LatLng coords(Json r) =>
     LatLng((r['lat'] as num).toDouble(), (r['lng'] as num).toDouble());
@@ -54,7 +36,7 @@ class Market extends StatefulWidget {
 
 class _MarketState extends State<Market> {
   String get role => widget.user.value('role');
-  late bool entered = role == 'admin';
+
   late final inbox = NotificationCenter(
     widget.api,
     open: showInbox,
@@ -75,12 +57,12 @@ class _MarketState extends State<Market> {
   Map<String, int> cart = {};
   String key = const Uuid().v4();
   List<(String, String)> get tabs => [
-    if (role == 'customer') ...[('restaurant', 'الرئيسية'), ('map', 'قريبة')],
-    if (role == 'restaurant') ('restaurant', 'مطعمي'),
-    if (role == 'admin') ('profile', 'الحسابات'),
-    ('orders', 'الطلبات'),
+    if (role == 'customer') ...[('menu', 'الرئيسية'), ('pin', 'قريبة')],
+    if (role == 'restaurant') ('shop', 'مطعمي'),
+    if (role == 'admin') ('list', 'الحسابات'),
+    ('receipt', 'الطلبات'),
     ('wallet', 'المحفظة'),
-    ('profile', 'حسابي'),
+    ('user', 'حسابي'),
   ];
   @override
   void initState() {
@@ -88,13 +70,14 @@ class _MarketState extends State<Market> {
     inbox.start();
     refresh();
     timer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (entered && !busy && tab != tabs.length - 1) refresh();
+      if (!busy && tab != tabs.length - 1) refresh();
     });
   }
 
   @override
   void dispose() {
     timer?.cancel();
+    search.dispose();
     inbox.dispose();
     super.dispose();
   }
@@ -103,19 +86,21 @@ class _MarketState extends State<Market> {
     final ticket = ++sequence;
     try {
       final result = await widget.api.call('GET', 'market');
-      if (mounted && ticket == sequence)
+      if (mounted && ticket == sequence) {
         setState(() {
           data = result;
           error = null;
         });
+      }
     } catch (e) {
-      if (mounted && ticket == sequence)
+      if (mounted && ticket == sequence) {
         setState(() => error = describeError(e));
+      }
     }
   }
 
   Future<void> send(String path, Json body, {VoidCallback? done}) async {
-    if (busy) return;
+    if (!mounted || busy) return;
     setState(() => busy = true);
     await action(context, () async {
       await widget.api.call('POST', 'market/$path', body);
@@ -148,43 +133,12 @@ class _MarketState extends State<Market> {
               return;
             }
             setState(() {
-              entered = true;
-              tab = tabs.length - 3;
+              tab = kind == 'account' ? tabs.length - 1 : tabs.length - 3;
               selected = null;
             });
             refresh();
           },
         ),
-      ),
-    );
-  }
-
-  Future<String?> ask(
-    String title, {
-    String initial = '',
-    bool numeric = false,
-  }) async {
-    String value = initial;
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextFormField(
-          initialValue: value,
-          autofocus: true,
-          keyboardType: numeric ? TextInputType.number : TextInputType.text,
-          onChanged: (s) => value = s,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, value.trim()),
-            child: const Text('متابعة'),
-          ),
-        ],
       ),
     );
   }
@@ -197,20 +151,39 @@ class _MarketState extends State<Market> {
       gradient: brandGradient,
       borderRadius: BorderRadius.circular(26),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    clipBehavior: Clip.antiAlias,
+    child: Stack(
       children: [
-        if (icon != null) glyph(icon, gold),
-        const SizedBox(height: 10),
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 26,
-            color: brandCream,
-            fontWeight: FontWeight.w800,
+        if (icon != null)
+          Positioned(
+            left: 2,
+            top: 0,
+            child: Transform.rotate(
+              angle: -.25,
+              child: LineIcon(
+                icon,
+                color: Colors.white.withValues(alpha: .08),
+                size: 93,
+              ),
+            ),
           ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (icon != null) LineIcon(icon, color: gold, size: 26),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 26,
+                color: brandCream,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            if (note.isNotEmpty)
+              Text(note, style: const TextStyle(color: gold, fontSize: 16)),
+          ],
         ),
-        Text(note, style: const TextStyle(color: gold, fontSize: 16)),
       ],
     ),
   );
@@ -223,144 +196,200 @@ class _MarketState extends State<Market> {
     child: ListView(
       key: ValueKey('$tab-$selected'),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(15, 14, 15, 26),
       children: children,
     ),
   );
-  Widget gate() => page([
-    hero('كيف بدك تستخدم Wassel؟', 'اختار نوع حسابك لنجهّز صفحتك'),
-    for (final k in ['customer', 'restaurant', 'driver'])
-      Card(
-        margin: const EdgeInsets.only(bottom: 14),
-        child: ListTile(
-          contentPadding: const EdgeInsets.all(16),
-          leading: CircleAvatar(backgroundColor: brandCream, child: glyph(k)),
-          title: Text(
-            roles[k]!,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
-          ),
-          subtitle: Text(
-            k == 'customer'
-                ? 'اكتشف المطاعم واطلب وجبتك'
-                : k == 'restaurant'
-                ? 'اعرض أطباقك وتابع مبيعاتك'
-                : 'استلم الطلبات وتابع أرباحك',
-          ),
-          trailing: const Icon(Icons.chevron_left),
-          onTap: busy
-              ? null
-              : () async {
-                  if (k == role) {
-                    setState(() => entered = true);
-                    return;
-                  }
-                  if (role != 'customer') {
-                    message(context, 'هذا الحساب مسجل بصفة ${roles[role]}');
-                    return;
-                  }
-                  if (await confirm(
-                    context,
-                    'إرسال طلب تفعيل حساب ${roles[k]} للإدارة؟',
-                  ))
-                    await send('request', {'role': k});
-                },
+
+  Widget panel(String icon, String title, List<Widget> children, {Key? key}) =>
+      Panel(
+        key: key,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: [heading(icon, title), ...children],
+        ),
+      );
+
+  Widget heading(String icon, String title) => Row(
+    children: [
+      Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          color: gold.withValues(alpha: .19),
+        ),
+        child: LineIcon(
+          icon,
+          color: Theme.of(context).colorScheme.primary,
+          size: 21,
         ),
       ),
-    if (widget.user.value('request').isNotEmpty)
-      Text(
-        'طلب تفعيل حساب ${roles[widget.user.value("request")]} قيد المراجعة',
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text(
+          title,
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
       ),
-    TextButton(
-      onPressed: widget.api.signOut,
-      child: const Text('تسجيل الخروج'),
-    ),
-  ]);
+    ],
+  );
+
+  Widget metric(String label, String value) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          label,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+      Flexible(
+        child: Text(value, style: const TextStyle(fontWeight: FontWeight.w800)),
+      ),
+    ],
+  );
+
+  void switchTab(int i) {
+    setState(() {
+      tab = i;
+      selected = null;
+    });
+    refresh();
+    if (tabs[i].$1 == 'pin' && here == null) locate();
+  }
+
   @override
   Widget build(BuildContext context) {
     final section = tabs[tab].$2;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(!entered || tab == 0 ? 'Wassel' : section),
-        actions: [
-          if (entered)
-            ListenableBuilder(
-              listenable: inbox,
-              builder: (_, child) => IconButton(
-                tooltip: 'الإشعارات',
-                onPressed: showInbox,
-                icon: Badge(
-                  isLabelVisible: inbox.unread > 0,
-                  child: glyph('bell'),
+    final colors = Theme.of(context).colorScheme;
+    return PopScope(
+      canPop: selected == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) setState(() => selected = null);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          toolbarHeight: 72,
+          titleSpacing: 16,
+          title: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.asset('assets/wassel-icon.png', width: 42),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tab == 0 && role == 'customer' ? 'وصّل' : section,
+                      style: const TextStyle(height: 1.35),
+                    ),
+                    Text(
+                      '${roles[role]}  •  ${widget.user.value('name')}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        height: 1.6,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 12),
+              child: ListenableBuilder(
+                listenable: inbox,
+                builder: (_, _) => IconButton.filledTonal(
+                  style: IconButton.styleFrom(
+                    backgroundColor: navy.withValues(alpha: .1),
+                    foregroundColor: navy,
+                  ),
+                  tooltip: 'الإشعارات',
+                  onPressed: showInbox,
+                  icon: Badge(
+                    isLabelVisible: inbox.unread > 0,
+                    child: const LineIcon('bell', color: navy),
+                  ),
                 ),
               ),
             ),
-        ],
-      ),
-      bottomNavigationBar: !entered
-          ? null
-          : NavigationBar(
-              selectedIndex: tab,
-              height: 74,
-              onDestinationSelected: (i) {
-                setState(() {
-                  tab = i;
-                  selected = null;
-                });
-                refresh();
-                if (tabs[i].$1 == 'map' && here == null) locate();
-              },
-              destinations: [
-                for (final t in tabs)
-                  NavigationDestination(icon: glyph(t.$1), label: t.$2),
-              ],
-            ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            if (busy) const LinearProgressIndicator(),
-            if (error != null)
-              TextButton(
-                onPressed: refresh,
-                child: Text('$error • إعادة المحاولة'),
-              ),
-            Expanded(
-              child: !entered
-                  ? gate()
-                  : section == 'حسابي'
-                  ? Column(
-                      children: [
-                        if (role != 'restaurant')
-                          TextButton(
-                            onPressed: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => widget.legacy(),
-                              ),
-                            ),
-                            child: const Text('السجل والخدمات السابقة'),
-                          ),
-                        Expanded(child: AccountPage(widget.api, widget.user)),
-                      ],
-                    )
-                  : data == null
-                  ? const Center(child: CircularProgressIndicator())
-                  : switch (section) {
-                      'الحسابات' => admin(),
-                      'الطلبات' => orders(),
-                      'المحفظة' => wallet(),
-                      'مطعمي' => merchant(),
-                      _ => discover(section == 'قريبة'),
-                    },
-            ),
           ],
+        ),
+        bottomNavigationBar: NavigationBar(
+          height: 72,
+          selectedIndex: tab,
+          onDestinationSelected: switchTab,
+          destinations: [
+            for (final t in tabs)
+              NavigationDestination(
+                icon: LineIcon(t.$1, color: colors.onSurfaceVariant),
+                selectedIcon: LineIcon(t.$1, color: navy),
+                label: t.$2,
+              ),
+          ],
+        ),
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Column(
+                children: [
+                  if (busy) const LinearProgressIndicator(),
+                  if (error != null)
+                    TextButton(
+                      onPressed: refresh,
+                      child: Text('$error • إعادة المحاولة'),
+                    ),
+                  Expanded(
+                    child: section == 'حسابي'
+                        ? AccountPage(
+                            widget.api,
+                            widget.user,
+                            openLegacy: role == 'restaurant'
+                                ? null
+                                : () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => widget.legacy(),
+                                    ),
+                                  ),
+                          )
+                        : data == null
+                        ? error == null
+                              ? const Center(child: CircularProgressIndicator())
+                              : const Empty('تعذر تحميل البيانات')
+                        : switch (section) {
+                            'الحسابات' => admin(),
+                            'الطلبات' => orders(),
+                            'المحفظة' => wallet(),
+                            'مطعمي' => merchant(),
+                            _ => discover(section == 'قريبة'),
+                          },
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 
   Future<void> locate() => action(context, () async {
-    if (await Geolocator.checkPermission() == LocationPermission.denied)
+    if (await Geolocator.checkPermission() == LocationPermission.denied) {
       await Geolocator.requestPermission();
+    }
     final p = await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(
         timeLimit: Duration(seconds: 15),
@@ -375,15 +404,39 @@ class _MarketState extends State<Market> {
     }
     setState(() {
       selected = r['id'];
-      cart.clear();
+      if (cartShop != selected) {
+        cart.clear();
+        cartShop = selected;
+      }
       key = const Uuid().v4();
     });
+  }
+
+  String cuisine(Json shop) {
+    final words = '${shop["name"]} ${shop["description"]}'.toLowerCase();
+    for (final entry in const {
+      'grill': ['مشاوي', 'كباب', 'فحم', 'grill'],
+      'burger': ['برغر', 'برجر', 'سناك', 'burger'],
+      'pizza': ['بيتزا', 'pizza'],
+      'bread': ['فرن', 'معجنات', 'مناقيش', 'مخبز', 'فطائر'],
+    }.entries) {
+      if (entry.value.any(words.contains)) return entry.key;
+    }
+    return 'shop';
   }
 
   Widget discover(bool nearby) {
     final shops = list(data!['shops']).toList();
     final r = shops.where((e) => e['id'] == selected).firstOrNull;
     if (r != null) return menu(r);
+    final query = search.text.trim().toLowerCase();
+    final results = shops.where(
+      (s) => [
+        s['name'],
+        s['description'],
+        for (final d in list(s['menu'])) d['name'],
+      ].join(' ').toLowerCase().contains(query),
+    );
     double km(Json r) =>
         Geolocator.distanceBetween(
           here!.latitude,
@@ -455,53 +508,206 @@ class _MarketState extends State<Market> {
             ),
           ),
       ],
-      const SizedBox(height: 14),
-      if (shops.isEmpty) const Empty('لا توجد مطاعم بعد'),
-      for (final s in shops)
+      const SizedBox(height: 16),
+      TextField(
+        controller: search,
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(
+          fillColor: Theme.of(context).colorScheme.surface,
+          hintText: 'ابحث عن مطعم أو وجبة',
+          prefixIcon: const Padding(
+            padding: EdgeInsets.all(14),
+            child: LineIcon('search'),
+          ),
+          suffixIcon: search.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'مسح البحث',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => setState(search.clear),
+                ),
+        ),
+      ),
+      const SizedBox(height: 20),
+      heading('shop', nearby ? 'مطاعم قريبة منك' : 'المطاعم'),
+      const SizedBox(height: 5),
+      if (shops.isEmpty)
+        const Empty('لا توجد مطاعم بعد', icon: Icons.storefront_rounded)
+      else if (results.isEmpty)
+        const Empty('ما لقينا نتائج، جرّب اسمًا آخر', icon: Icons.search),
+      for (final s in results)
         Card(
-          child: ListTile(
-            contentPadding: const EdgeInsets.all(14),
-            leading: glyph('restaurant'),
-            title: Text(s['name']),
-            subtitle: Text(
-              '${s["description"]}\n${s["open"] ? "مفتوح" : "مغلق"} ${nearby && here != null ? "• ${km(s).toStringAsFixed(1)} كم" : ""}',
-            ),
-            trailing: const Icon(Icons.chevron_left),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
             onTap: () => choose(s),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                spacing: 12,
+                children: [
+                  Container(
+                    width: 58,
+                    height: 62,
+                    decoration: BoxDecoration(
+                      color: s['open']
+                          ? gold
+                          : Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Center(
+                      child: LineIcon(
+                        cuisine(s),
+                        size: 31,
+                        color: s['open']
+                            ? navy
+                            : Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 3,
+                      children: [
+                        Text(
+                          s['name'],
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 17,
+                          ),
+                        ),
+                        if ((s['description'] ?? '').isNotEmpty)
+                          Text(
+                            s['description'],
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                              fontSize: 13,
+                            ),
+                          ),
+                        Wrap(
+                          spacing: 10,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.circle,
+                                  size: 9,
+                                  color: s['open']
+                                      ? const Color(0xff29a56c)
+                                      : Theme.of(context).colorScheme.error,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  s['open'] ? 'مفتوح' : 'مغلق',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Text(
+                              nearby && here != null
+                                  ? '${km(s).toStringAsFixed(1)} كم'
+                                  : 'الأصناف • ${list(s["menu"]).length}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_left_rounded),
+                ],
+              ),
+            ),
           ),
         ),
     ]);
   }
 
+  final search = TextEditingController();
+  String? cartShop;
+
   Widget menu(Json r) {
     final dishes = list(r['menu']);
     final total = dishes.fold<int>(
       0,
-      (s, d) => s + (d['price'] as int) * (cart[d['id']] ?? 0),
+      (sum, d) => sum + (d['price'] as int) * (cart[d['id']] ?? 0),
     );
     final fee = data!['fee'] as int;
     final restaurantFee = (data!['restaurantFee'] as int?) ?? 0;
     return page([
-      TextButton(
-        onPressed: () => setState(() => selected = null),
-        child: const Text('كل المطاعم'),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          onPressed: () => setState(() => selected = null),
+          icon: const Icon(Icons.arrow_back),
+          label: const Text('كل المطاعم'),
+        ),
       ),
-      hero(r['name'], r['description']),
-      if (dishes.isEmpty) const Empty('لا توجد أطباق حاليًا'),
+      hero(r['name'], r['description'] ?? '', icon: 'shop'),
+      if (dishes.isEmpty)
+        const Empty('لا توجد أطباق حاليًا', icon: Icons.restaurant_menu),
       for (final d in dishes)
         Card(
-          child: ListTile(
-            title: Text(d['name']),
-            subtitle: Text('${d["price"]} ل.س'),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
+          child: Padding(
+            padding: const EdgeInsets.all(13),
+            child: Row(
+              spacing: 8,
               children: [
-                for (final step in [-1, 0, 1])
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        d['name'],
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        syp(d['price']),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                for (final step in [1, 0, -1])
                   if (step == 0)
-                    Text('${cart[d["id"]] ?? 0}')
+                    SizedBox(
+                      width: 23,
+                      child: Text(
+                        '${cart[d["id"]] ?? 0}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    )
                   else
-                    IconButton(
-                      onPressed: busy
+                    IconButton.filled(
+                      tooltip: step == 1
+                          ? 'إضافة ${d["name"]}'
+                          : 'إنقاص ${d["name"]}',
+                      style: IconButton.styleFrom(
+                        backgroundColor: step == 1
+                            ? gold
+                            : Theme.of(context).scaffoldBackgroundColor,
+                        foregroundColor: step == 1
+                            ? navy
+                            : Theme.of(context).colorScheme.onSurface,
+                      ),
+                      onPressed: busy || (step < 0 && (cart[d['id']] ?? 0) == 0)
                           ? null
                           : () => setState(() {
                               cart[d['id']] = ((cart[d['id']] ?? 0) + step)
@@ -509,137 +715,248 @@ class _MarketState extends State<Market> {
                                   .toInt();
                               key = const Uuid().v4();
                             }),
-                      icon: Icon(
-                        step == 1
-                            ? Icons.add_circle
-                            : Icons.remove_circle_outline,
-                      ),
+                      icon: LineIcon(step == 1 ? 'plus' : 'minus', size: 20),
                     ),
               ],
             ),
           ),
         ),
-      if (total > 0) ...[
-        hero(
-          '${total + fee} ل.س',
-          'الوجبات $total • التوصيل $fee • رصيدك ${data!["balance"]}',
-        ),
-        if (fee + restaurantFee == 0)
-          const Text('بانتظار تحديد أجرة التوصيل')
-        else
-          button('الدفع من المحفظة', () async {
-            if (widget.user.value('phone').isEmpty) {
-              message(context, 'أضف رقم هاتفك من حسابي أولاً');
-              return;
-            }
-            final address = await ask('عنوان التوصيل بالتفصيل');
-            if (address == null ||
-                address.isEmpty ||
-                !mounted ||
-                !await confirm(context, 'تأكيد خصم ${total + fee} ل.س؟'))
-              return;
-            await send(
-              'buy',
-              {
-                'key': key,
-                'address': address,
-                'shop': r['id'],
-                'subtotal': total,
-                'fee': fee,
-                'items': [
-                  for (final d in dishes)
-                    if ((cart[d['id']] ?? 0) > 0)
-                      {'id': d['id'], 'qty': cart[d['id']]},
-                ],
+      if (total > 0)
+        panel('cart', 'ملخّص الطلب', [
+          metric('الوجبات', syp(total)),
+          metric('التوصيل', syp(fee)),
+          const Divider(height: 1),
+          metric('المجموع', syp(total + fee)),
+          metric('رصيدك', syp(data!['balance'])),
+          if (r['open'] != true)
+            const Text('المطعم مغلق حاليًا')
+          else if (fee + restaurantFee == 0)
+            const Text('بانتظار تحديد أجرة التوصيل')
+          else if (widget.user.value('phone').isEmpty)
+            OutlinedButton(
+              onPressed: () => switchTab(tabs.length - 1),
+              child: const Text('أضف رقم هاتفك من حسابي'),
+            )
+          else
+            InlineForm(
+              fields: const [
+                Field('address', 'عنوان التوصيل بالتفصيل', 'pin', limit: 240),
+              ],
+              busy: busy,
+              label: 'الدفع من المحفظة',
+              submit: (form) async {
+                if (!await confirm(context, 'تأكيد خصم ${syp(total + fee)}؟')) {
+                  return;
+                }
+                await send(
+                  'buy',
+                  {
+                    'key': key,
+                    ...form,
+                    'shop': r['id'],
+                    'subtotal': total,
+                    'fee': fee,
+                    'items': [
+                      for (final d in dishes)
+                        if ((cart[d['id']] ?? 0) > 0)
+                          {'id': d['id'], 'qty': cart[d['id']]},
+                    ],
+                  },
+                  done: () {
+                    cart.clear();
+                    selected = null;
+                    tab = 2;
+                  },
+                );
               },
-              done: () {
-                cart.clear();
-                selected = null;
-                tab = 2;
-              },
-            );
-          }),
-      ],
+            ),
+        ]),
     ]);
   }
 
+  DeliveryPoint? point;
+  String? editing;
   Widget merchant() {
     final shop = list(data!['shops']).firstOrNull;
-    Future<void> edit([Json? dish]) async {
-      final name = await ask('اسم الطبق', initial: dish?['name'] ?? '');
-      if (name == null || name.isEmpty || !mounted) return;
-      final price = await ask(
-        'السعر بالليرة السورية',
-        numeric: true,
-        initial: dish?['price']?.toString() ?? '',
-      );
-      if (price != null)
-        await send('dish', {
-          'id': dish?['id'],
-          'name': name,
-          'price': int.tryParse(price),
-        });
-    }
-
-    return page([
-      Text(
-        'مساهمتك في أجرة المندوب ${data!["restaurantFee"] ?? 0} ل.س لكل طلب • عمولة Wassel ${((data!["commissionBps"] ?? 0) / 100).toStringAsFixed(2)}٪',
-      ),
-      hero(
-        shop?['name'] ?? 'افتح مطعمك',
-        shop?['description'] ?? 'أضف الاسم والموقع ثم جهّز قائمة الطعام',
-        icon: 'restaurant',
-      ),
-      button('اسم المطعم ووصفه وموقعه', () async {
-        final name = await ask('اسم المطعم', initial: shop?['name'] ?? '');
-        if (name == null || !mounted) return;
-        final description = await ask(
-          'وصف المطبخ',
-          initial: shop?['description'] ?? '',
-        );
-        if (description == null || !mounted) return;
-        final point = await Navigator.push<DeliveryPoint>(
-          context,
-          MaterialPageRoute(
-            builder: (_) => LocationPage(
-              initial: shop == null ? null : DeliveryPoint(coords(shop)),
-            ),
-          ),
-        );
-        if (point != null)
-          await send('shop', {
-            'name': name,
-            'description': description,
-            ...point.fields,
-            'open': shop?['open'] ?? false,
-          });
-      }),
-      if (shop != null) ...[
-        SwitchListTile(
-          title: const Text('استقبال الطلبات'),
-          value: shop['open'],
-          onChanged: (v) => send('shop', {...shop, 'open': v}),
+    final dishes = list(shop?['menu']);
+    Widget dishForm([Json? dish]) => InlineForm(
+      key: ValueKey(dish?['id'] ?? 'new-$dishRevision'),
+      fields: [
+        Field(
+          'name',
+          'اسم الطبق',
+          'menu',
+          initial: dish?['name'] ?? '',
+          limit: 80,
         ),
-        button('إضافة طبق', () => edit()),
-        for (final d in list(shop['menu']))
+        Field(
+          'price',
+          'السعر بالليرة السورية',
+          'wallet',
+          initial: dish?['price']?.toString() ?? '',
+          kind: InputKind.amount,
+        ),
+      ],
+      busy: busy,
+      label: dish == null ? 'إضافة الطبق' : 'حفظ التعديلات',
+      submit: (form) => send(
+        'dish',
+        {'id': dish?['id'], ...form},
+        done: () {
+          if (dish == null) dishRevision++;
+          editing = null;
+        },
+      ),
+    );
+    final details = InlineForm(
+      fields: [
+        Field(
+          'name',
+          'اسم المطعم',
+          'shop',
+          initial: shop?['name'] ?? '',
+          limit: 70,
+        ),
+        Field(
+          'description',
+          'وصف المطبخ',
+          'note',
+          initial: shop?['description'] ?? '',
+          kind: InputKind.optional,
+          limit: 160,
+        ),
+      ],
+      extra: OutlinedButton.icon(
+        icon: const LineIcon('pin'),
+        label: Text(
+          point != null
+              ? 'تم تحديد الموقع • تعديل'
+              : shop != null
+              ? 'تعديل الموقع'
+              : 'تحديد الموقع على الخريطة',
+        ),
+        onPressed: busy
+            ? null
+            : () async {
+                final result = await Navigator.push<DeliveryPoint>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => LocationPage(
+                      initial:
+                          point ??
+                          (shop == null ? null : DeliveryPoint(coords(shop))),
+                    ),
+                  ),
+                );
+                if (mounted && result != null) setState(() => point = result);
+              },
+      ),
+      busy: busy,
+      label: 'حفظ بيانات المطعم',
+      submit: (form) async {
+        final location =
+            point ?? (shop == null ? null : DeliveryPoint(coords(shop)));
+        if (location == null) {
+          message(context, 'حدّد موقع المطعم على الخريطة');
+          return;
+        }
+        await send('shop', {
+          ...form,
+          ...location.fields,
+          'open': shop?['open'] ?? false,
+        });
+      },
+    );
+    return page([
+      if (shop == null)
+        panel('shop', 'جهّز مطعمك', [details])
+      else ...[
+        panel('shop', shop['name'], [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('استقبال الطلبات'),
+            value: shop['open'],
+            onChanged: busy ? null : (v) => send('shop', {...shop, 'open': v}),
+          ),
+          metric('مساهمتك في التوصيل', syp(data!['restaurantFee'] ?? 0)),
+          metric('عمولة وصّل', '${commission()}٪'),
+          ExpansionTile(
+            maintainState: true,
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.symmetric(vertical: 14),
+            leading: const LineIcon('edit'),
+            title: const Text('بيانات المطعم وموقعه'),
+            children: [details],
+          ),
+        ]),
+        panel('plus', 'طبق جديد', [dishForm()]),
+        const SizedBox(height: 8),
+        heading('menu', 'قائمة الطعام • ${dishes.length}'),
+        if (dishes.isEmpty)
+          const Empty('أضف أول طبق ليظهر هنا', icon: Icons.restaurant_menu),
+        for (final d in dishes)
           Card(
-            child: ListTile(
-              title: Text(d['name']),
-              subtitle: Text('${d["price"]} ل.س'),
-              onTap: () => edit(d),
-              trailing: IconButton(
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () async {
-                  if (await confirm(context, 'حذف الطبق؟'))
-                    await send('dish', {'id': d['id'], 'remove': true});
-                },
-              ),
+            key: ValueKey(d['id']),
+            child: Column(
+              children: [
+                ListTile(
+                  title: Text(d['name']),
+                  subtitle: Text(syp(d['price'])),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 8,
+                    children: [
+                      IconButton(
+                        tooltip: editing == d['id'] ? 'إلغاء' : 'تعديل',
+                        icon: editing == d['id']
+                            ? const Icon(Icons.close)
+                            : const LineIcon('edit'),
+                        onPressed: busy
+                            ? null
+                            : () => setState(
+                                () => editing = editing == d['id']
+                                    ? null
+                                    : d['id'],
+                              ),
+                      ),
+                      IconButton(
+                        tooltip: 'حذف',
+                        icon: LineIcon(
+                          'trash',
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                if (await confirm(
+                                  context,
+                                  'حذف ${d["name"]}؟',
+                                )) {
+                                  await send('dish', {
+                                    'id': d['id'],
+                                    'remove': true,
+                                  });
+                                }
+                              },
+                      ),
+                    ],
+                  ),
+                ),
+                if (editing == d['id'])
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: dishForm(d),
+                  ),
+              ],
             ),
           ),
       ],
     ]);
   }
 
+  int dishRevision = 0, invoiceRevision = 0;
+  String commission() =>
+      ((data!['commissionBps'] ?? 0) / 100).toStringAsFixed(2);
   Widget orders() {
     const stages = {
       'new': 'قيد التحضير',
@@ -650,44 +967,97 @@ class _MarketState extends State<Market> {
     final all = list(data!['orders']);
     return page([
       if (role == 'driver')
-        SwitchListTile(
-          title: const Text('متاح للتوصيل'),
-          value: widget.user.enabled('online'),
-          onChanged: (v) => action(context, () async {
-            await widget.api.call('PATCH', 'profile/driver', {'online': v});
-          }),
+        Card(
+          child: SwitchListTile(
+            secondary: const LineIcon('bike'),
+            title: const Text('متاح للتوصيل'),
+            value: widget.user.enabled('online'),
+            onChanged: (v) => action(context, () async {
+              await widget.api.call('PATCH', 'profile/driver', {'online': v});
+            }),
+          ),
         ),
-      if (all.isEmpty) const Empty('ما في طلبات بعد'),
+      if (all.isEmpty) ...[
+        const SizedBox(height: 12),
+        const SizedBox(
+          height: 190,
+          child: BrandPhoto(
+            asset: deliveryPhoto,
+            child: Padding(
+              padding: EdgeInsets.all(18),
+              child: Text(
+                'ما في طلبات بعد',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 21,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (role == 'customer') button('تصفّح المطاعم', () => switchTab(0)),
+        if (role == 'driver' && !widget.user.enabled('online'))
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              'فعّل «متاح للتوصيل» حتى تصلك الطلبات الجديدة هنا.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+      ],
       for (final o in all)
         Panel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
             children: [
-              Text(
-                '${o["restaurant"]}  •  ${stages[o["state"]]}',
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.bold,
-                ),
+              heading('receipt', o['restaurant']),
+              Wrap(
+                spacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Chip(
+                    label: Text(stages[o['state']] ?? 'طلب'),
+                    backgroundColor: gold,
+                    labelStyle: const TextStyle(
+                      color: navy,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    side: BorderSide.none,
+                  ),
+                  if (o['at'] is int)
+                    Text(when(DateTime.fromMillisecondsSinceEpoch(o['at']))),
+                ],
               ),
-              Text(
-                list(o['lines'])
-                    .map((d) => '${d["qty"]} × ${d["name"]}')
-                    .join('، '),
+              for (final line in list(o['lines']))
+                metric(line['name'], '× ${line["qty"]}'),
+              const Divider(height: 1),
+              metric('الوجبات', syp(o['subtotal'])),
+              if (role == 'customer') ...[
+                metric('التوصيل', syp(o['fee'])),
+                metric('الإجمالي', syp(o['fee'] + o['subtotal'])),
+              ],
+              if (role == 'driver' || role == 'admin') ...[
+                metric('أجرة المندوب', syp(o['driverPay'] ?? o['fee'])),
+                metric('حصة الزبون', syp(o['fee'])),
+              ],
+              if (role != 'customer')
+                metric('حصة المطعم من التوصيل', syp(o['restaurantFee'] ?? 0)),
+              if (role == 'restaurant' || role == 'admin') ...[
+                metric('عمولة وصّل', syp(o['commission'] ?? 0)),
+                metric('صافي المطعم', syp(o['restaurantNet'] ?? o['subtotal'])),
+              ],
+              const Divider(height: 1),
+              if (role != 'driver') metric('المندوب', o['driverName'] ?? ''),
+              Row(
+                spacing: 10,
+                children: [
+                  const LineIcon('pin'),
+                  Expanded(child: Text(o['address'] ?? '')),
+                ],
               ),
-              Text('الطعام ${o["subtotal"]} ل.س'),
-              if (role == 'customer') Text('أجرتك للتوصيل ${o["fee"]} ل.س'),
-              if (role == 'driver' || role == 'admin')
-                Text(
-                  'أجرة المندوب ${o["driverPay"] ?? o["fee"]} ل.س • من الزبون ${o["fee"]} • من المطعم ${o["restaurantFee"] ?? 0}',
-                ),
-              if (role == 'restaurant' || role == 'admin')
-                Text(
-                  'مساهمة المطعم ${o["restaurantFee"] ?? 0} • عمولة Wassel ${o["commission"] ?? 0} • صافي المطعم ${o["restaurantNet"] ?? o["subtotal"]} ل.س',
-                ),
-              Text(
-                'المندوب ${o["driverName"]}\n${o["address"]} • ${o["phone"]}',
-              ),
+              SelectableText(o['phone'] ?? ''),
               if (role == 'driver')
                 TextButton(
                   onPressed: () => openLink(
@@ -739,10 +1109,41 @@ class _MarketState extends State<Market> {
     ],
   );
 
-  Future<void> editCode(String path, {String address = ''}) async {
-    final entered = await ask('رقم حساب شام كاش أو عنوانه', initial: address);
-    if (entered == null || entered.isEmpty || !mounted) return;
+  Json? code;
+  String? codeSource;
+  Future<void> loadCode(String endpoint) async {
+    if (codeSource == endpoint) {
+      setState(() {
+        code = null;
+        codeSource = null;
+      });
+      return;
+    }
     await action(context, () async {
+      final result = await widget.api.call('GET', endpoint);
+      if (mounted) {
+        setState(() {
+          code = result;
+          codeSource = endpoint;
+        });
+      }
+    });
+  }
+
+  Widget codeEditor(String path, {String address = ''}) => InlineForm(
+    fields: [
+      Field(
+        'address',
+        'رقم حساب شام كاش أو عنوانه',
+        'wallet',
+        initial: address,
+        kind: InputKind.wallet,
+        limit: 128,
+      ),
+    ],
+    busy: busy,
+    label: 'اختيار صورة الباركود وحفظها',
+    submit: (form) => action(context, () async {
       final file = await ImagePicker().pickImage(
         source: ImageSource.gallery,
         maxWidth: 900,
@@ -757,311 +1158,311 @@ class _MarketState extends State<Market> {
       if (!mounted ||
           !await confirm(
             context,
-            'هل الباركود ورقم الحساب يعودان لنفس محفظة شام كاش؟',
-          ))
-        return;
-      await send(path, {'address': entered, 'image': base64Encode(image)});
-    });
-  }
-
-  Future<void> showCode(String endpoint, String title) =>
-      action(context, () async {
-        final code = await widget.api.call('GET', endpoint);
-        if (!mounted) return;
-        await showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(title),
-            content: SingleChildScrollView(
-              child: code.isEmpty
-                  ? const Text('استخدم عنوان الدفع المبيّن على الفاتورة')
-                  : codeCard(code),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('إغلاق'),
-              ),
-            ],
-          ),
-        );
-      });
-
-  Future<void> payoutDetails(String uid, String name) =>
-      action(context, () async {
-        final destination = await widget.api.call(
-          'GET',
-          'market/payout-profile/$uid',
-        );
-        if (!mounted) return;
-        final isAdmin = role == 'admin';
-        final exists = destination['address'] != null;
-        final verified = destination['verified'] == true;
-        final operation = await showDialog<String>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(name),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(payoutSchedule),
-                  Text('الرصيد ${destination["balance"]} ل.س'),
-                  Text(
-                    !exists
-                        ? 'لم يُرفع باركود بعد'
-                        : verified
-                        ? 'الهوية والباركود معتمدان'
-                        : 'بانتظار التحقق من الهوية والباركود',
-                  ),
-                  if (exists) codeCard(destination),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('إغلاق'),
-              ),
-              if (!isAdmin)
-                FilledButton(
-                  onPressed: () => Navigator.pop(ctx, 'edit'),
-                  child: const Text('رفع أو تغيير الباركود'),
-                ),
-              if (isAdmin && exists)
-                OutlinedButton(
-                  onPressed: () => Navigator.pop(ctx, 'review'),
-                  child: Text(
-                    verified ? 'إلغاء الاعتماد' : 'تأكيد الهوية والباركود',
-                  ),
-                ),
-              if (isAdmin && verified)
-                FilledButton(
-                  onPressed: () => Navigator.pop(ctx, 'record'),
-                  child: const Text('تسجيل حوالة منفّذة'),
-                ),
-            ],
-          ),
-        );
-        if (operation == null || !mounted) return;
-        final details = {'uid': uid, 'revision': destination['revision']};
-        switch (operation) {
-          case 'edit':
-            await editCode(
-              'payout-profile',
-              address: destination['address'] ?? '',
-            );
-          case 'review':
-            if (await confirm(
-              context,
-              verified
-                  ? 'إلغاء اعتماد بيانات هذا المطعم؟'
-                  : 'هل تحققت من هوية صاحب المطعم وطابقت اسمه ورقمه والباركود؟',
-            )) {
-              await send('payout-review', {...details, 'verified': !verified});
-            }
-          case 'record':
-            final sum = await ask(
-              'المبلغ المحوّل فعليًا من شام كاش',
-              numeric: true,
-            );
-            if (sum == null || !mounted) return;
-            final reference = await ask('رقم الحوالة المنفّذة في شام كاش');
-            if (reference == null ||
-                !mounted ||
-                !await confirm(
-                  context,
-                  'تسجيل حوالة $sum ل.س وخصمها من مستحقات المطعم؟',
-                ))
-              return;
-            await send('record-payout', {
-              ...details,
-              'amount': int.tryParse(sum),
-              'reference': reference,
-            });
-        }
-      });
-
-  Widget admin() => page([
-    hero(
-      'إدارة Wassel',
-      'عمولات المنصة ${data!["commissionBalance"] ?? 0} ل.س',
-    ),
-    Text(
-      'أجرة التوصيل • الزبون ${data!["fee"]} ل.س • المطعم ${data!["restaurantFee"] ?? 0} ل.س',
-    ),
-    Text(
-      'نسبة ربح Wassel ${((data!["commissionBps"] ?? 0) / 100).toStringAsFixed(2)}٪ من ثمن الوجبات',
-    ),
-    button('تحديد نسبة الربح', () async {
-      final input = await ask('نسبة الربح من ٠ إلى ١٠٠٪', initial: '');
-      if (input == null) return;
-      final normalized = input.replaceAll('٫', '.').replaceAll(',', '.');
-      final valid = RegExp(r'^\d{1,3}(\.\d{1,2})?$').hasMatch(normalized);
-      if (!valid) {
-        if (mounted)
-          message(
-            context,
-            'أدخل النسبة بالأرقام مع منزلتين عشريتين على الأكثر',
-          );
+            'هل الباركود والرقم ${form["address"]} يعودان لنفس محفظة شام كاش؟',
+          )) {
         return;
       }
-      await send('commission', {
-        'basisPoints': (double.parse(normalized) * 100).round(),
-      });
+      await send(
+        path,
+        {...form, 'image': base64Encode(image)},
+        done: () {
+          code = null;
+          codeSource = null;
+        },
+      );
     }),
-    button(
-      'عرض باركود الشحن الحالي',
-      () => showCode('market/deposit-code', 'باركود الإدارة'),
+  );
+
+  List<Widget> displayCode(String endpoint, String label) => [
+    OutlinedButton.icon(
+      onPressed: busy ? null : () => loadCode(endpoint),
+      icon: const Icon(Icons.qr_code_rounded),
+      label: Text(codeSource == endpoint ? 'إخفاء الباركود' : label),
     ),
-    button('ضبط رقم وباركود الشحن', () => editCode('deposit-code')),
-    const Padding(padding: EdgeInsets.all(12), child: Text(payoutSchedule)),
-    button('تحديد أجرة المندوب لكل طلب', () async {
-      final customer = await ask(
-        'حصة الزبون من أجرة المندوب',
-        numeric: true,
-        initial: '${data!["fee"]}',
-      );
-      if (customer == null || !mounted) return;
-      final restaurant = await ask(
-        'حصة المطعم من أجرة المندوب',
-        numeric: true,
-        initial: '${data!["restaurantFee"] ?? 0}',
-      );
-      if (restaurant == null) return;
-      await send('fee', {
-        'fee': int.tryParse(customer),
-        'restaurantFee': int.tryParse(restaurant),
-      });
-    }),
-    for (final p in list(data!['people']))
-      Panel(
-        child: Column(
-          children: [
-            ListTile(
-              title: Text(p['name'] ?? ''),
-              subtitle: Text(roles[p['role']] ?? ''),
-            ),
-            if (p['role'] == 'restaurant')
-              button(
-                'اعتماد الهوية وتسوية المستحقات',
-                () => payoutDetails(p['id'], p['name'] ?? 'المطعم'),
+    if (codeSource == endpoint)
+      code!.isEmpty ? const Text('لم يُرفع باركود بعد') : codeCard(code!),
+  ];
+
+  List<Widget> payout(String uid) {
+    final endpoint = 'market/payout-profile/$uid';
+    final open = codeSource == endpoint;
+    final destination = open ? code! : <String, dynamic>{};
+    final exists = destination['address'] != null;
+    final verified = destination['verified'] == true;
+    final details = {'uid': uid, 'revision': destination['revision']};
+    return [
+      OutlinedButton.icon(
+        icon: const LineIcon('wallet'),
+        label: Text(
+          open
+              ? 'إخفاء التفاصيل'
+              : role == 'admin'
+              ? 'الهوية وتسوية المستحقات'
+              : 'بيانات استلام المستحقات',
+        ),
+        onPressed: busy ? null : () => loadCode(endpoint),
+      ),
+      if (open) ...[
+        metric('المستحقات', syp(destination['balance'])),
+        Text(
+          !exists
+              ? 'لم يُرفع باركود بعد'
+              : verified
+              ? 'الهوية والباركود معتمدان'
+              : 'بانتظار التحقق من الهوية والباركود',
+        ),
+        if (exists) codeCard(destination),
+        if (role == 'restaurant')
+          codeEditor('payout-profile', address: destination['address'] ?? ''),
+        if (role == 'admin' && exists)
+          OutlinedButton(
+            onPressed: busy
+                ? null
+                : () async {
+                    if (await confirm(
+                      context,
+                      verified ? 'إلغاء اعتماد بيانات هذا المطعم؟' : 'هل تحققت من هوية صاحب المطعم وطابقت اسمه ورقمه والباركود؟',
+                    )) {
+                      await send(
+                        'payout-review',
+                        {...details, 'verified': !verified},
+                        done: () {
+                          code = null;
+                          codeSource = null;
+                        },
+                      );
+                    }
+                  },
+            child: Text(verified ? 'إلغاء الاعتماد' : 'تأكيد الهوية والباركود'),
+          ),
+        if (role == 'admin' && verified)
+          InlineForm(
+            fields: const [
+              Field(
+                'amount',
+                'المبلغ المحوّل بالليرة السورية',
+                'wallet',
+                kind: InputKind.amount,
               ),
-            if (p['request'] != null) ...[
-              Text('طلب تفعيل ${roles[p["request"]]}'),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  for (final yes in [true, false])
-                    button(
-                      yes ? 'موافقة' : 'رفض',
-                      () => send('review', {'uid': p['id'], 'accept': yes}),
-                    ),
-                ],
+              Field(
+                'reference',
+                'رقم الحوالة المنفّذة',
+                'receipt',
+                kind: InputKind.reference,
               ),
             ],
-          ],
+            label: 'تسجيل حوالة منفّذة',
+            busy: busy,
+            submit: (form) async {
+              if (await confirm(
+                context,
+                'تسجيل حوالة ${syp(form["amount"])} وخصمها من مستحقات المطعم؟',
+              )) {
+                await send(
+                  'record-payout',
+                  {...details, ...form},
+                  done: () {
+                    code = null;
+                    codeSource = null;
+                  },
+                );
+              }
+            },
+          ),
+      ],
+    ];
+  }
+
+  Widget admin() {
+    final people = list(data!['people']).toList()
+      ..sort(
+        (a, b) => (a['request'] == null ? 1 : 0).compareTo(
+          b['request'] == null ? 1 : 0,
         ),
+      );
+    return page([
+      hero(
+        syp(data!['commissionBalance'] ?? 0),
+        'إجمالي عمولات وصّل',
+        icon: 'trend',
       ),
-  ]);
+      panel('bike', 'أجرة التوصيل لكل طلب', [
+        InlineForm(
+          key: ValueKey('${data!["fee"]}-${data!["restaurantFee"]}'),
+          fields: [
+            Field(
+              'fee',
+              'حصة الزبون بالليرة السورية',
+              'user',
+              kind: InputKind.fee,
+              initial: '${data!["fee"]}',
+            ),
+            Field(
+              'restaurantFee',
+              'حصة المطعم بالليرة السورية',
+              'shop',
+              kind: InputKind.fee,
+              initial: '${data!["restaurantFee"] ?? 0}',
+            ),
+          ],
+          busy: busy,
+          label: 'حفظ أجرة المندوب',
+          submit: (form) async {
+            if (form['fee'] + form['restaurantFee'] == 0) {
+              message(context, 'يجب أن تكون أجرة المندوب أكبر من صفر');
+              return;
+            }
+            await send('fee', form);
+          },
+        ),
+      ]),
+      panel('trend', 'عمولة وصّل', [
+        InlineForm(
+          key: ValueKey(commission()),
+          fields: [
+            Field(
+              'basisPoints',
+              'نسبة الربح من ثمن الوجبات ٪',
+              'trend',
+              kind: InputKind.percent,
+              initial: commission(),
+            ),
+          ],
+          busy: busy,
+          label: 'حفظ النسبة',
+          submit: (form) => send('commission', form),
+        ),
+      ]),
+      panel('wallet', 'حساب استقبال دفعات الزبائن', [
+        ...displayCode('market/deposit-code', 'عرض الباركود الحالي'),
+        codeEditor('deposit-code'),
+      ]),
+      const Padding(
+        padding: EdgeInsets.symmetric(vertical: 14),
+        child: Text(payoutSchedule),
+      ),
+      heading('user', 'الحسابات • ${people.length}'),
+      for (final p in people)
+        panel(roleIcon[p['role']] ?? 'user', p['name'] ?? 'حساب', [
+          Text(roles[p['role']] ?? ''),
+          if (p['role'] == 'restaurant') ...payout(p['id']),
+          if (p['request'] != null) ...[
+            Text('طلب تفعيل ${roles[p["request"]]}'),
+            Row(
+              spacing: 12,
+              children: [
+                for (final yes in [true, false])
+                  Expanded(
+                    child: yes
+                        ? FilledButton(
+                            onPressed: busy
+                                ? null
+                                : () => send('review', {
+                                    'uid': p['id'],
+                                    'accept': true,
+                                  }),
+                            child: const Text('موافقة'),
+                          )
+                        : OutlinedButton(
+                            onPressed: busy
+                                ? null
+                                : () => send('review', {
+                                    'uid': p['id'],
+                                    'accept': false,
+                                  }),
+                            child: const Text('رفض'),
+                          ),
+                  ),
+              ],
+            ),
+          ],
+        ], key: ValueKey(p['id'])),
+    ]);
+  }
+
+  String when(DateTime date) {
+    final local = MaterialLocalizations.of(context);
+    return '${local.formatShortDate(date)} • ${TimeOfDay.fromDateTime(date).format(context)}';
+  }
+
   Widget wallet() => page([
     hero(
-      '${data!["balance"]} ل.س',
+      syp(data!['balance']),
       'الرصيد المتاح • ${widget.user.value("name")}',
       icon: 'wallet',
     ),
     if (role == 'restaurant')
-      Panel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(payoutSchedule),
-            const Text(
-              'ثبّت باركود شام كاش ورقم حسابك مع الإدارة لإتمام التحقق من هويتك.',
-            ),
-            button(
-              'بيانات استلام المستحقات',
-              () => payoutDetails(widget.user.id, 'استلام مستحقات المطعم'),
+      panel('shop', 'مستحقات المطعم', [
+        const Text(payoutSchedule),
+        ...payout(widget.user.id),
+      ]),
+    if (role == 'customer') ...[
+      panel('plus', 'شحن عبر شام كاش', [
+        const Text(
+          'اختر قيمة أو اكتبها، ثم حوّل المبلغ نفسه إلى عنوان الفاتورة خلال ٣٠ دقيقة.',
+        ),
+        InlineForm(
+          key: ValueKey(invoiceRevision),
+          amounts: true,
+          fields: const [
+            Field(
+              'amount',
+              'المبلغ بالليرة السورية',
+              'wallet',
+              kind: InputKind.amount,
             ),
           ],
+          busy: busy,
+          label: 'إنشاء فاتورة',
+          submit: (form) =>
+              send('invoice', form, done: () => invoiceRevision++),
         ),
-      ),
-    Panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'شحن عبر شام كاش',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 21),
+      ]),
+      for (final b in list(data!['pending']))
+        panel('receipt', 'فاتورة ${syp(b["amount"])}', [
+          Text('رقم الفاتورة ${b["id"]}'),
+          Text(
+            'انتهاء الصلاحية • ${when(DateTime.parse(b["expiresAt"]).toLocal())}',
           ),
-          const Text(
-            'حدّد القيمة ثم حوّل المبلغ نفسه إلى عنوان الفاتورة خلال ٣٠ دقيقة.',
-          ),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final n in [5000, 10000, 25000])
-                ActionChip(
-                  label: Text('$n'),
-                  onPressed: () async {
-                    if (await confirm(context, 'إنشاء فاتورة بقيمة $n ل.س؟'))
-                      await send('invoice', {'amount': n});
-                  },
-                ),
-            ],
-          ),
-          button('مبلغ آخر', () async {
-            final s = await ask('المبلغ بالليرة السورية', numeric: true);
-            if (s != null) await send('invoice', {'amount': int.tryParse(s)});
-          }),
-        ],
-      ),
-    ),
-    for (final b in list(data!['pending']))
-      Panel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('فاتورة ${b["amount"]} ل.س • ${b["id"]}'),
-            Text('تنتهي ${DateTime.parse(b["expiresAt"]).toLocal()}'),
-            SelectableText(b['identifier']),
-            if (b['depositCode'] != null)
-              button(
-                'عرض باركود الإدارة',
-                () => showCode(
-                  'market/invoice-code/${b["id"]}',
-                  'باركود دفع الفاتورة',
-                ),
-              ),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.copy),
-              label: const Text('نسخ عنوان شام كاش'),
-              onPressed: () =>
-                  Clipboard.setData(ClipboardData(text: b['identifier'])),
+          SelectableText(b['identifier']),
+          if (b['depositCode'] != null)
+            ...displayCode(
+              'market/invoice-code/${b["id"]}',
+              'عرض باركود الدفع',
             ),
-            button('تحقّق من الدفع', () async {
-              final s = await ask('رقم حوالة شام كاش');
-              if (s != null)
-                await send('verify', {'id': b['id'], 'reference': s});
-            }),
-          ],
-        ),
-      ),
-    const SizedBox(height: 14),
-    const Text(
-      'آخر الحركات',
-      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-    ),
+          OutlinedButton.icon(
+            icon: const LineIcon('copy'),
+            label: const Text('نسخ عنوان شام كاش'),
+            onPressed: () =>
+                Clipboard.setData(ClipboardData(text: b['identifier'])),
+          ),
+          InlineForm(
+            fields: const [Field('reference', 'رقم حوالة شام كاش', 'note')],
+            busy: busy,
+            label: 'تحقّق من الدفع',
+            submit: (form) => send('verify', {'id': b['id'], ...form}),
+          ),
+        ], key: ValueKey(b['id'])),
+    ],
+    const SizedBox(height: 12),
+    heading('clock', 'آخر الحركات'),
+    if (list(data!['history']).isEmpty)
+      const Empty('لا توجد حركات حتى الآن', icon: Icons.receipt_long_outlined),
     for (final h in list(data!['history']))
-      ListTile(
-        leading: glyph('wallet'),
-        title: Text('${h["delta"]} ل.س'),
-        subtitle: Text(
-          '${(h["id"] as String).startsWith("deposit-")
-              ? "شحن شام كاش"
-              : (h["id"] as String).startsWith("payout-")
-              ? "تحويل يدوي • ${h["reference"]}"
-              : "طلب"} • ${DateTime.fromMillisecondsSinceEpoch(h["at"])}',
+      Card(
+        child: ListTile(
+          leading: Icon(h['delta'] < 0 ? Icons.north_east : Icons.south_west),
+          title: Text(
+            syp(h['delta']),
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+          subtitle: Text(
+            '${(h["id"] as String).startsWith("deposit-")
+                ? "إيداع شام كاش"
+                : h["id"].startsWith("payout-")
+                ? "تحويل يدوي • ${h["reference"]}"
+                : "طلب"} • ${when(DateTime.fromMillisecondsSinceEpoch(h["at"]))}',
+          ),
         ),
       ),
   ]);

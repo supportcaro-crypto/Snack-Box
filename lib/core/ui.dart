@@ -9,9 +9,6 @@ import 'wassel_data.dart';
 
 export 'brand.dart' show gold;
 
-const wine = Color(0xff491a31);
-const canvas = Color(0xfffff8ef);
-
 String money(num value) => '${value.toStringAsFixed(2)} \$';
 String describeError(Object error) {
   if (error is FirebaseAuthException) {

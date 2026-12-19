@@ -159,35 +159,8 @@ class _OrderCardState extends State<OrderCard> {
     if (mounted) setState(() => busy = false);
   }
 
-  Future<void> assign() async {
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Live(
-          widget.drivers!,
-          (drivers) => ListView(
-            shrinkWrap: true,
-            children: [
-              ListTile(
-                title: const Text('بدون سائق'),
-                onTap: () => Navigator.pop(context, ''),
-              ),
-              for (final driver in drivers.where(
-                (driver) => driver.enabled('online'),
-              ))
-                ListTile(
-                  title: Text(driver.value('name')),
-                  onTap: () => Navigator.pop(context, driver.id),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (selected != null && mounted) {
-      await change('assign', {'driverId': selected});
-    }
-  }
+  String? paymentAccount;
+  bool choosingDriver = false;
 
   Future<void> payment() async {
     await action(context, () async {
@@ -197,11 +170,7 @@ class _OrderCardState extends State<OrderCard> {
       if (account.isEmpty) {
         throw const WasselException('الدفع عبر شام كاش غير متاح حاليًا');
       }
-      final result = await showDialog<Json>(
-        context: context,
-        builder: (_) => _PaymentDialog(account, widget.order.number('total')),
-      );
-      if (result != null && mounted) await change('payment', result);
+      setState(() => paymentAccount = account);
     });
   }
 
@@ -288,7 +257,9 @@ class _OrderCardState extends State<OrderCard> {
                   !pickup &&
                   widget.drivers != null)
                 OutlinedButton(
-                  onPressed: busy ? null : assign,
+                  onPressed: busy
+                      ? null
+                      : () => setState(() => choosingDriver = !choosingDriver),
                   child: const Text('إسناد لسائق'),
                 ),
               if ((role == 'admin' && isActive) ||
@@ -311,7 +282,11 @@ class _OrderCardState extends State<OrderCard> {
                   pay == 'unpaid' &&
                   status != 'cancelled')
                 OutlinedButton(
-                  onPressed: busy ? null : payment,
+                  onPressed: busy
+                      ? null
+                      : paymentAccount == null
+                      ? payment
+                      : () => setState(() => paymentAccount = null),
                   child: const Text('الدفع عبر شام كاش'),
                 ),
               if (role == 'admin' && pay == 'pending') ...[
@@ -371,21 +346,57 @@ class _OrderCardState extends State<OrderCard> {
                 ),
             ],
           ),
+          if (choosingDriver &&
+              role == 'admin' &&
+              isActive &&
+              !pickup &&
+              widget.drivers != null)
+            Live(
+              widget.drivers!,
+              (drivers) => Column(
+                children: [
+                  for (final d in [
+                    const Entry('', {'name': 'بدون سائق'}),
+                    ...drivers.where((d) => d.enabled('online')),
+                  ])
+                    ListTile(
+                      leading: const Icon(Icons.delivery_dining),
+                      title: Text(d.value('name')),
+                      onTap: busy
+                          ? null
+                          : () {
+                              setState(() => choosingDriver = false);
+                              change('assign', {'driverId': d.id});
+                            },
+                    ),
+                ],
+              ),
+            ),
+          if (paymentAccount != null &&
+              role == 'customer' &&
+              pay == 'unpaid' &&
+              status != 'cancelled')
+            _PaymentForm(
+              paymentAccount!,
+              order.number('total'),
+              busy ? null : (fields) => change('payment', fields),
+            ),
         ],
       ),
     );
   }
 }
 
-class _PaymentDialog extends StatefulWidget {
-  const _PaymentDialog(this.account, this.total);
+class _PaymentForm extends StatefulWidget {
+  const _PaymentForm(this.account, this.total, this.submit);
+  final ValueChanged<Json>? submit;
   final String account;
   final double total;
   @override
-  State<_PaymentDialog> createState() => _PaymentDialogState();
+  State<_PaymentForm> createState() => _PaymentFormState();
 }
 
-class _PaymentDialogState extends State<_PaymentDialog> {
+class _PaymentFormState extends State<_PaymentForm> {
   final form = GlobalKey<FormState>();
   final reference = TextEditingController();
   final payer = TextEditingController();
@@ -398,53 +409,45 @@ class _PaymentDialogState extends State<_PaymentDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('الدفع عبر شام كاش'),
-    content: SingleChildScrollView(
-      child: Form(
-        key: form,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('حوّل ${money(widget.total)} إلى الحساب التالي باسمك.'),
-            SelectableText(widget.account, textDirection: TextDirection.ltr),
-            TextButton.icon(
-              onPressed: () =>
-                  Clipboard.setData(ClipboardData(text: widget.account)),
-              icon: const Icon(Icons.copy),
-              label: const Text('نسخ الرقم'),
-            ),
-            TextFormField(
-              controller: reference,
-              decoration: const InputDecoration(labelText: 'رقم العملية'),
-              validator: (value) =>
-                  value!.trim().length < 4 ? 'أدخل رقم العملية' : null,
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: payer,
-              decoration: const InputDecoration(
-                labelText: 'اسم المحوّل إذا كان مختلفًا',
-              ),
-            ),
-          ],
+  Widget build(BuildContext context) => Form(
+    key: form,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        Text('حوّل ${money(widget.total)} إلى الحساب التالي باسمك.'),
+        SelectableText(widget.account, textDirection: TextDirection.ltr),
+        TextButton.icon(
+          onPressed: () =>
+              Clipboard.setData(ClipboardData(text: widget.account)),
+          icon: const Icon(Icons.copy),
+          label: const Text('نسخ الرقم'),
         ),
-      ),
+        TextFormField(
+          controller: reference,
+          decoration: const InputDecoration(labelText: 'رقم العملية'),
+          validator: (value) =>
+              value!.trim().length < 4 ? 'أدخل رقم العملية' : null,
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: payer,
+          decoration: const InputDecoration(
+            labelText: 'اسم المحوّل إذا كان مختلفًا',
+          ),
+        ),
+        FilledButton(
+          onPressed: widget.submit == null
+              ? null
+              : () {
+                  if (form.currentState!.validate()) {
+                    widget.submit!({'ref': reference.text, 'name': payer.text});
+                  }
+                },
+          child: const Text('إرسال للتحقق'),
+        ),
+      ],
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('لاحقًا'),
-      ),
-      FilledButton(
-        onPressed: () {
-          if (form.currentState!.validate()) {
-            Navigator.pop(context, {'ref': reference.text, 'name': payer.text});
-          }
-        },
-        child: const Text('إرسال للتحقق'),
-      ),
-    ],
   );
 }
 

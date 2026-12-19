@@ -87,7 +87,7 @@ class _LocationPageState extends State<LocationPage> {
                 markers: [
                   Marker(
                     point: point.coordinates,
-                    child: const Icon(Icons.location_on, size: 39, color: wine),
+                    child: const Icon(Icons.location_on, size: 39, color: gold),
                   ),
                 ],
               ),

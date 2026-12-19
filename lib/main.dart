@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/brand.dart';
+import 'core/appearance.dart';
 import 'core/config.dart';
 import 'core/ui.dart';
 import 'core/wassel_data.dart';
@@ -19,8 +20,9 @@ import 'features/welcome.dart';
 const welcomeKey = 'wassel.welcomeSeen';
 typedef Startup = ({WasselData api, bool showWelcome});
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await restoreAppearance();
   runApp(WasselApp(startup: _start()));
 }
 
@@ -39,75 +41,30 @@ class WasselApp extends StatelessWidget {
   const WasselApp({this.startup, super.key});
   final Future<Startup>? startup;
 
-  static ThemeData theme(Brightness brightness) {
-    final colors = ColorScheme.fromSeed(
-      seedColor: wine,
-      brightness: brightness,
-    );
-    return ThemeData(
-      colorScheme: colors,
-      fontFamily: 'Tajawal',
-      useMaterial3: true,
-      scaffoldBackgroundColor: brightness == Brightness.light
-          ? canvas
-          : colors.surface,
-      cardTheme: CardThemeData(
-        color: brightness == Brightness.light
-            ? Colors.white
-            : colors.surfaceContainer,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-          side: BorderSide(color: colors.outlineVariant.withValues(alpha: .54)),
-        ),
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: colors.surfaceContainerLowest,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: colors.outlineVariant),
-        ),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(0, 48),
-          textStyle: const TextStyle(
-            fontFamily: 'Tajawal',
-            fontWeight: FontWeight.w800,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(15),
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Wassel',
-    debugShowCheckedModeBanner: false,
-    locale: const Locale('ar'),
-    supportedLocales: const [Locale('ar')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: theme(Brightness.light),
-    darkTheme: theme(Brightness.dark),
-    home: startup == null
-        ? const _StartupError()
-        : FutureBuilder<Startup>(
-            future: startup,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) return const _StartupError();
-              final session = snapshot.data;
-              if (session == null) return const _Splash();
-              return _WelcomeGate(session);
-            },
-          ),
+  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+    valueListenable: appearance,
+    builder: (_, mode, _) => MaterialApp(
+      themeMode: mode,
+      title: 'Wassel',
+      debugShowCheckedModeBanner: false,
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: snackTheme(Brightness.light),
+      darkTheme: snackTheme(Brightness.dark),
+      home: startup == null
+          ? const _StartupError()
+          : FutureBuilder<Startup>(
+              future: startup,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) return const _StartupError();
+                final session = snapshot.data;
+                if (session == null) return const _Splash();
+                return _WelcomeGate(session);
+              },
+            ),
+    ),
   );
 }
 
@@ -127,7 +84,7 @@ class _Splash extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     body: SizedBox.expand(
       child: DecoratedBox(
-        decoration: const BoxDecoration(gradient: brandGradient),
+        decoration: const BoxDecoration(color: gold),
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -138,14 +95,14 @@ class _Splash extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               const Text(
-                'Wassel',
+                'وصّل',
                 style: TextStyle(
-                  color: brandCream,
+                  color: navy,
                   fontSize: 48,
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              const DeliveryMotion(),
+              const DeliveryMotion(color: navy),
             ],
           ),
         ),
@@ -263,7 +220,7 @@ const ordersTab = ('طلباتي', Icons.receipt_long_outlined);
 const accountTab = ('حسابي', Icons.person_outline);
 
 class _RoleHome extends StatefulWidget {
-  const _RoleHome(this.api, this.user, {super.key});
+  const _RoleHome(this.api, this.user);
   final WasselData api;
   final Entry user;
   @override
@@ -481,7 +438,7 @@ class WasselScaffold extends StatelessWidget {
           borderRadius: BorderRadius.circular(27),
           boxShadow: [
             BoxShadow(
-              color: brandPlum.withValues(alpha: .18),
+              color: navy.withValues(alpha: .18),
               blurRadius: 16,
               offset: const Offset(0, 5),
             ),
@@ -524,7 +481,7 @@ class WasselScaffold extends StatelessWidget {
                                       tab.$2,
                                       size: 20,
                                       color: index == position
-                                          ? brandPlum
+                                          ? navy
                                           : brandCream,
                                     ),
                                   ),

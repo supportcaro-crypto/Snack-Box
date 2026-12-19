@@ -1,15 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
-const gold = Color(0xfff9c571);
-const brandPlum = Color(0xff290d1c);
-const brandRose = Color(0xff672342);
-const brandCream = Color(0xfffff3df);
+const gold = Color(0xfff2b705);
+const navy = Color(0xff14213d);
+const deepBlue = Color(0xff233960);
+const brandCream = Color(0xffffffff);
 const menuPhoto = 'assets/brand/menu.webp';
 const deliveryPhoto = 'assets/brand/delivery.webp';
 const brandGradient = LinearGradient(
   begin: Alignment.topRight,
   end: Alignment.bottomLeft,
-  colors: [brandRose, brandPlum],
+  colors: [deepBlue, navy],
 );
 
 class DeliveryMotion extends StatefulWidget {
@@ -117,7 +117,7 @@ class BrandPhoto extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Colors.transparent, Color(0xe8290d1c)],
+              colors: [Colors.transparent, Color(0xe80d1424)],
             ),
           ),
         ),

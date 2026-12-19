@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../core/brand.dart';
+import '../core/icons.dart';
+import '../core/roles.dart';
 import '../core/config.dart';
 import '../core/ui.dart';
 import '../core/wassel_data.dart';
@@ -22,6 +23,8 @@ class _SignInPageState extends State<SignInPage> {
   final phone = TextEditingController();
   final form = GlobalKey<FormState>();
   bool registering = false;
+  String role = 'customer';
+  bool obscured = true;
   bool busy = false;
 
   @override
@@ -38,21 +41,33 @@ class _SignInPageState extends State<SignInPage> {
     await action(context, () async {
       final api = widget.api;
       final email = WasselData.email(username.text);
-      if (widget.complete) {
-        await api.call('PUT', 'profile', {
-          'name': name.text,
-          'phone': phone.text,
-        });
-      } else if (registering) {
-        final credential = await api.auth.createUserWithEmailAndPassword(
-          email: email,
-          password: password.text,
-        );
-        await credential.user!.updateDisplayName(name.text.trim());
-        await api.call('PUT', 'profile', {
-          'name': name.text,
-          'phone': phone.text,
-        });
+      if (registering || widget.complete) {
+        final messenger = ScaffoldMessenger.of(context);
+        final choice = role;
+        final profile = {'name': name.text.trim(), 'phone': phone.text.trim()};
+        if (registering) {
+          final credential = await api.auth.createUserWithEmailAndPassword(
+            email: email,
+            password: password.text,
+          );
+          await credential.user!.updateDisplayName(profile['name']);
+        }
+        await api.call('PUT', 'profile', profile);
+        if (choice != 'customer') {
+          try {
+            await api.call('POST', 'market/request', {'role': choice});
+          } catch (error) {
+            if (messenger.mounted) {
+              messenger.showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'تعذّر إرسال طلب الاعتماد. راجعه من حسابي. ${describeError(error)}',
+                  ),
+                ),
+              );
+            }
+          }
+        }
       } else {
         await api.auth.signInWithEmailAndPassword(
           email: email,
@@ -84,122 +99,172 @@ class _SignInPageState extends State<SignInPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SizedBox(
-                      height: 204,
-                      child: BrandPhoto(
-                        asset: deliveryPhoto,
-                        child: Padding(
-                          padding: EdgeInsets.all(20),
-                          child: Text(
-                            'Wassel',
-                            style: TextStyle(
-                              color: brandCream,
-                              fontSize: 42,
-                              fontWeight: FontWeight.w800,
+                    Center(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(25),
+                          boxShadow: const [
+                            BoxShadow(color: gold, offset: Offset(0, 5)),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(25),
+                          child: Image.asset(
+                            'assets/wassel-icon.png',
+                            width: 92,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'وصّل',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 34,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Panel(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            widget.complete
+                                ? 'كمّل حسابك'
+                                : registering
+                                ? 'إنشاء حساب'
+                                : 'أهلاً فيك',
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 14),
+                          if (!creating &&
+                              WasselConfig.googleSignInEnabled) ...[
+                            OutlinedButton.icon(
+                              onPressed: busy ? null : signInWithGoogle,
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 49),
+                              ),
+                              icon: const Text(
+                                'G',
+                                style: TextStyle(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              label: const Text('تسجيل الدخول باستخدام Google'),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+                          if (!widget.complete) ...[
+                            TextFormField(
+                              controller: username,
+                              textDirection: TextDirection.ltr,
+                              autocorrect: false,
+                              decoration: const InputDecoration(
+                                labelText: 'اسم المستخدم بالإنجليزية',
+                                prefixIcon: Padding(
+                                  padding: EdgeInsets.all(13),
+                                  child: LineIcon('user'),
+                                ),
+                              ),
+                              validator: (value) =>
+                                  RegExp(r'^[a-z0-9_.]{3,20}$')
+                                      .hasMatch(value!.trim().toLowerCase())
+                                  ? null
+                                  : 'من 3 إلى 20 حرفًا إنجليزيًا أو رقمًا',
+                            ),
+                            const SizedBox(height: 16),
+                            TextFormField(
+                              controller: password,
+                              obscureText: obscured,
+                              decoration: InputDecoration(
+                                labelText: 'كلمة المرور',
+                                prefixIcon: const Padding(
+                                  padding: EdgeInsets.all(13),
+                                  child: LineIcon('lock'),
+                                ),
+                                suffixIcon: IconButton(
+                                  tooltip: obscured
+                                      ? 'إظهار كلمة المرور'
+                                      : 'إخفاء كلمة المرور',
+                                  icon: Icon(
+                                    obscured
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                  ),
+                                  onPressed: () =>
+                                      setState(() => obscured = !obscured),
+                                ),
+                              ),
+                              validator: (value) => value!.length < 6
+                                  ? 'كلمة المرور 6 أحرف على الأقل'
+                                  : null,
+                              onFieldSubmitted: creating
+                                  ? null
+                                  : (_) {
+                                      if (!busy) submit();
+                                    },
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+                          if (creating) ...[
+                            TextFormField(
+                              controller: name,
+                              decoration: const InputDecoration(
+                                labelText: 'الاسم الكامل',
+                                prefixIcon: Padding(
+                                  padding: EdgeInsets.all(13),
+                                  child: LineIcon('user'),
+                                ),
+                              ),
+                              validator: (value) => value!.trim().isEmpty
+                                  ? 'أدخل اسمك الكامل'
+                                  : null,
+                            ),
+                            const SizedBox(height: 16),
+                            TextFormField(
+                              controller: phone,
+                              keyboardType: TextInputType.phone,
+                              decoration: const InputDecoration(
+                                labelText: 'رقم الهاتف',
+                                prefixIcon: Padding(
+                                  padding: EdgeInsets.all(13),
+                                  child: LineIcon('phone'),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            const Text(
+                              'نوع الحساب',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            RoleOptions(
+                              role,
+                              busy ? null : (k) => setState(() => role = k),
+                              includeCustomer: true,
+                            ),
+                            if (role != 'customer')
+                              const Text(
+                                'يبقى حسابك زبونًا حتى توافق الإدارة على طلبك.',
+                              ),
+                            const SizedBox(height: 14),
+                          ],
+                          FilledButton(
+                            onPressed: busy ? null : submit,
+                            child: Text(
+                              busy
+                                  ? 'جارٍ التحميل'
+                                  : widget.complete
+                                  ? 'إكمال الحساب'
+                                  : registering
+                                  ? 'إنشاء حساب'
+                                  : 'تسجيل الدخول',
                             ),
                           ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    Text(
-                      widget.complete
-                          ? 'كمّل حسابك'
-                          : registering
-                          ? 'إنشاء حساب'
-                          : 'أهلاً فيك',
-                      style: Theme.of(context).textTheme.headlineMedium
-                          ?.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 14),
-                    if (!creating && WasselConfig.googleSignInEnabled) ...[
-                      OutlinedButton.icon(
-                        onPressed: busy ? null : signInWithGoogle,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 49),
-                        ),
-                        icon: const Text(
-                          'G',
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        label: const Text('تسجيل الدخول باستخدام Google'),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                    if (!widget.complete) ...[
-                      TextFormField(
-                        controller: username,
-                        textDirection: TextDirection.ltr,
-                        autocorrect: false,
-                        decoration: const InputDecoration(
-                          labelText: 'اسم المستخدم بالإنجليزية',
-                          prefixIcon: Icon(Icons.person_outline),
-                        ),
-                        validator: (value) =>
-                            RegExp(r'^[a-z0-9_.]{3,20}$')
-                                .hasMatch(value!.trim().toLowerCase())
-                            ? null
-                            : 'من 3 إلى 20 حرفًا إنجليزيًا أو رقمًا',
-                      ),
-                      const SizedBox(height: 10),
-                      TextFormField(
-                        controller: password,
-                        obscureText: true,
-                        decoration: const InputDecoration(
-                          labelText: 'كلمة المرور',
-                          prefixIcon: Icon(Icons.lock_outline),
-                        ),
-                        validator: (value) => value!.length < 6
-                            ? 'كلمة المرور 6 أحرف على الأقل'
-                            : null,
-                        onFieldSubmitted: creating
-                            ? null
-                            : (_) {
-                                if (!busy) submit();
-                              },
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    if (creating) ...[
-                      TextFormField(
-                        controller: name,
-                        decoration: const InputDecoration(
-                          labelText: 'الاسم الكامل',
-                        ),
-                        validator: (value) =>
-                            value!.trim().isEmpty ? 'أدخل اسمك الكامل' : null,
-                      ),
-                      const SizedBox(height: 10),
-                      TextFormField(
-                        controller: phone,
-                        keyboardType: TextInputType.phone,
-                        decoration: const InputDecoration(
-                          labelText: 'رقم الهاتف',
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(58),
-                        backgroundColor: brandRose,
-                        foregroundColor: brandCream,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                      ),
-                      onPressed: busy ? null : submit,
-                      child: Text(
-                        busy
-                            ? 'جارٍ التحميل'
-                            : widget.complete
-                            ? 'إكمال الحساب'
-                            : registering
-                            ? 'إنشاء حساب'
-                            : 'تسجيل الدخول',
+                        ],
                       ),
                     ),
                     const SizedBox(height: 12),
