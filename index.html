@@ -171,6 +171,16 @@ hr{border:0;border-top:1px solid var(--bd);margin:8px 0}
 .fol.fb .i{color:#1877f2}.fol.wa .i{color:#25d366}
 .cin:empty::before{content:attr(data-ph);opacity:.5;pointer-events:none}.cb button{padding:12px;border-radius:50%}.cb .i{transform:scaleX(-1)}
 .sn{position:static;display:inline-block;margin-inline-start:6px}
+
+.try-demo{display:block;text-align:center;padding:11px;background:var(--ac);color:#14213d;border-radius:12px;font-weight:800;text-decoration:none}
+.preview header{flex-wrap:wrap;gap:6px;padding-bottom:8px}
+#roles{flex:0 0 100%;display:flex;align-items:center;gap:4px;margin:auto}
+#roles a{flex:1;text-align:center;text-decoration:none;color:#14213d;background:#ffffff75;border-radius:10px;font-weight:800;padding:4px 0;font-size:14px}
+#roles a[aria-current]{background:#14213d;color:white}
+.preview main{padding-top:calc(123px + env(safe-area-inset-top,0px))}
+.preview #toast{top:calc(116px + env(safe-area-inset-top,0px))}
+.preview [data-a=tg],.preview a[href^="tel:"],.preview .card:has(.fol),.preview .card:has([data-a=dadd]),.preview [data-a=ddel],.preview [data-a=apick],.preview [data-a=ppick],.preview [data-a=payopen]{display:none}
+.preview .grid .ar{height:clamp(104px,30vw,190px)}
 </style>
 </head>
 <body>
@@ -231,10 +241,11 @@ hr{border:0;border-top:1px solid var(--bd);margin:8px 0}
     <button class="full" id="ab" data-a="auth">دخول</button>
     <p class="c" style="margin-top:10px"><button class="lnk" id="am" data-a="mode">ليس لديك حساب؟ أنشئ حسابًا</button></p>
   </div>
+  <a class="try-demo" href="?demo=customer">جرّب بدون تسجيل</a>
 </section>
 
 <div id="app" hidden>
-  <header><img class="lg" src="https://i.postimg.cc/QNgbc69w/1791562268841.jpg" alt=""><div><b id="ttl"></b><small id="who"></small></div><button id="thb" data-a="theme" aria-label="الوضع الليلي"><svg class="i"><use href="#i-moon"/></svg></button><button data-a="tg" aria-label="إشعارات تلغرام"><svg class="i"><use href="#i-bell"/></svg></button><button data-a="out" aria-label="خروج"><svg class="i"><use href="#i-power"/></svg></button></header>
+  <header><img class="lg" src="https://i.postimg.cc/QNgbc69w/1791562268841.jpg" alt=""><div><b id="ttl"></b><small id="who"></small></div><button id="thb" data-a="theme" aria-label="الوضع الليلي"><svg class="i"><use href="#i-moon"/></svg></button><button data-a="tg" aria-label="إشعارات تلغرام"><svg class="i"><use href="#i-bell"/></svg></button><button data-a="out" aria-label="خروج"><svg class="i"><use href="#i-power"/></svg></button><div id="roles" hidden role="navigation" aria-label="تبديل الدور التجريبي"><b>تجربة</b><a href="?demo=customer">الزبون</a><a href="?demo=admin">الإدارة</a><a href="?demo=driver">السائق</a></div></header>
   <main id="main"></main>
   <button class="fc" id="fc" data-a="tab" data-id="cart" hidden></button>
   <nav id="nav"></nav>
@@ -254,21 +265,36 @@ hr{border:0;border-top:1px solid var(--bd);margin:8px 0}
 </div>
 <div id="sh" hidden><div class="sbk" data-a="shx"></div><div class="sb" id="shc"></div></div>
 <script type="module">
-import {initializeApp,deleteApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getAnalytics,isSupported} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics.js";
-import {getAuth,signInWithEmailAndPassword,createUserWithEmailAndPassword,onAuthStateChanged,signOut,updateEmail,updatePassword,reauthenticateWithCredential,EmailAuthProvider} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,runTransaction,collection,doc,getDoc,setDoc,addDoc,updateDoc,deleteDoc,onSnapshot,query,where,orderBy,limit,increment,writeBatch,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+// Keep the preview accessible even if the Firebase CDN is unavailable.
+setTimeout(()=>{
+  if(!document.getElementById('app').hidden)return;
+  document.getElementById('splash').classList.add('off');
+  document.getElementById('auth').hidden=false;
+},8000);
+const roleParam=new URLSearchParams(location.search).get('demo');
+const demo=['customer','admin','driver'].includes(roleParam)?roleParam:null;
+if(demo){
+  document.body.classList.add('preview');
+  document.querySelector('#roles').hidden=false;
+  document.querySelector('#roles a[href="?demo='+demo+'"]').setAttribute('aria-current','page');
+  document.querySelector('[data-a=out]').setAttribute('aria-label','الخروج من التجربة');
+}
+
+const {initializeApp,deleteApp} = demo ? {} : await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+const {getAnalytics,isSupported} = demo ? {} : await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics.js");
+const {getAuth,signInWithEmailAndPassword,createUserWithEmailAndPassword,onAuthStateChanged,signOut,updateEmail,updatePassword,reauthenticateWithCredential,EmailAuthProvider} = demo ? {} : await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
+const {getFirestore,runTransaction,collection,doc,getDoc,setDoc,addDoc,updateDoc,deleteDoc,onSnapshot,query,where,orderBy,limit,increment,writeBatch,serverTimestamp} = demo ? await import("./demo/store.js") : await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
 
 /* ===== الإعدادات ===== */
 const CUR="$"; // رمز العملة
 const DEF_WORKER="https://caro-tg-stream.hafezalmahmoud095.workers.dev"; // افتراضي — القيمة الفعلية تُقرأ من Firestore: settings/proxy ← workerUrl
 let WORKER=DEF_WORKER;
 const cfg={apiKey:"AIzaSyCwoKRcXN14fvRrdqJMimHAYYVjGDhKoyk",authDomain:"snack-box-2027.firebaseapp.com",projectId:"snack-box-2027",storageBucket:"snack-box-2027.firebasestorage.app",messagingSenderId:"896584807198",appId:"1:896584807198:web:0ba13622b3c3b46eba0f0f",measurementId:"G-FP03Z0C270"};
-const app=initializeApp(cfg);
-isSupported().then(s=>s&&getAnalytics(app)).catch(()=>{});
-const auth=getAuth(app),db=getFirestore(app);
+const app=demo?null:initializeApp(cfg);
+if(!demo)isSupported().then(s=>s&&getAnalytics(app)).catch(()=>{});
+const auth=demo?{}:getAuth(app),db=demo?{}:getFirestore(app);
 /* إشعارات تلغرام عبر Cloudflare Worker */
-const tgOn=()=>!!WORKER;
+const tgOn=()=>!demo&&!!WORKER;
 const tgCall=async(p,b)=>{const t=await auth.currentUser.getIdToken();const r=await fetch(WORKER+p,{method:'POST',headers:{'Authorization':'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(b||{})});return r.json()};
 const ntf=id=>{if(!id||!tgOn()||!auth.currentUser)return;tgCall('/tg/notify',{orderId:id}).catch(()=>{})};
 
@@ -283,7 +309,7 @@ const vib=p=>{try{navigator.vibrate(p)}catch{}};
 const IMG={busy:false};
 const pimg=u=>{if(!$('pi'))return;$('pi').value=u||'';$('ipv').innerHTML=u?`<img src="${esc(u)}" alt="">`:I('box','big');$('ipx').hidden=!u;$('ipt').textContent=u?'تغيير الصورة':'اختر صورة (اختياري)'};
 const shrink=(f,max=1000,q=.82)=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const r=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',q).split(',')[1])};im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('تعذر قراءة الصورة'))};im.src=u});
-const upOnce=async b=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),45000);try{
+const upOnce=async b=>{if(demo)throw Error("رفع الصور غير متاح في التجربة");const ac=new AbortController(),t=setTimeout(()=>ac.abort(),45000);try{
   /* text/plain عمداً: يتجنب preflight (الـ Worker ما بيرد على OPTIONS لهالمسار) */
   const r=await fetch(WORKER+'/imgbb-upload',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({imageBase64:b}),signal:ac.signal});
   const d=await r.json().catch(()=>null);if(!d||!d.success)throw new Error((d&&d.error)||'فشل الرفع');return d.url}finally{clearTimeout(t)}};
@@ -292,7 +318,7 @@ const upImg=async(f,mx)=>{const b=await shrink(f,mx);let err;for(let i=0;i<3;i++
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2600)};
 const errMsg=e=>({'auth/invalid-credential':'اسم المستخدم أو كلمة المرور غير صحيحة','auth/email-already-in-use':'اسم المستخدم مستخدم مسبقًا','auth/weak-password':'كلمة المرور ضعيفة (6 أحرف على الأقل)','auth/too-many-requests':'محاولات كثيرة، حاول بعد قليل','auth/requires-recent-login':'أعد تسجيل الدخول ثم حاول مجددًا','auth/network-request-failed':'تحقق من الاتصال بالإنترنت','auth/operation-not-allowed':'فعّل Email/Password من Firebase Authentication','permission-denied':'لا توجد صلاحية — راجع قواعد Firestore'}[e.code]||e.code||e.message);
 const beep=()=>{try{const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();o.stop(a.currentTime+.3)}catch{}};
-const LS=(k,v)=>{try{return v==null?localStorage.getItem(k)||'':localStorage.setItem(k,v)}catch{return ''}};
+const LS=(k,v)=>{if(demo&&k==='loc')return sessionStorage.getItem('demo-loc')||JSON.stringify({lat:33.52,lng:36.28,addr:'دمشق، شارع الحمراء'});try{return v==null?localStorage.getItem(k)||'':localStorage.setItem(k,v)}catch{return ''}};
 /* الوضع الليلي: يتبع النظام افتراضيًا، وزر الهيدر يثبّت اختيارك */
 const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t=='dark':matchMedia('(prefers-color-scheme:dark)').matches};
 const themeUI=()=>{const b=$('thb');if(b)b.innerHTML=I(isDark()?'sun':'moon')};
@@ -360,12 +386,12 @@ async function calcFee(){
   const key=[S.rest.lat,S.rest.lng,S.loc.lat,S.loc.lng].join();
   if(S.kk==key&&S.km!=null)return cartUp();
   const q=++KQ;S.km=null;S.kst='load';cartUp();
-  let r=await road(S.rest.lat,S.rest.lng,S.loc.lat,S.loc.lng),est=false;
+  let r=demo?null:await road(S.rest.lat,S.rest.lng,S.loc.lat,S.loc.lng),est=false;
   if(q!=KQ)return;
   if(!r){r={km:distKm(S.rest.lat,S.rest.lng,S.loc.lat,S.loc.lng)*1.35};est=true} // احتياط إن تعذر الاتصال بخدمة الطرق
   S.km=r.km;S.kest=est;S.kk=key;S.kst='';cartUp();
 }
-function setLoc(l){S.loc=l;LS('loc',JSON.stringify(l));const b=$('locbox');if(b)b.innerHTML=locHtml();calcFee()}
+function setLoc(l){S.loc=l;demo?sessionStorage.setItem('demo-loc',JSON.stringify(l)):LS('loc',JSON.stringify(l));const b=$('locbox');if(b)b.innerHTML=locHtml();calcFee()}
 const geoErr=e=>e&&e.code==1?'لم تُمنح صلاحية الموقع، فعّلها من إعدادات التطبيق':e&&e.code==2?'تعذر الحصول على الموقع، تأكد من تشغيل GPS':e&&e.code==3?'انتهت المهلة، جرّب في مكان مكشوف':(e&&e.message)||'تعذر تحديد الموقع';
 function locate(tick){ // أعلى دقة: نراقب القراءات ونأخذ الأدق (حتى 15 ثانية أو دقة ≤ 15 م)
   return new Promise((res,rej)=>{
@@ -602,7 +628,7 @@ const shell={
     <a class="fol wa" href="https://wa.me/963981302050" target="_blank" rel="noopener noreferrer"><svg class="i br"><use href="#i-wa"/></svg><span><b>واتساب</b><small dir="ltr" style="text-align:right">0981302050</small></span></a>
     <a class="fol call" href="tel:0981302050"><svg class="i"><use href="#i-phone"/></svg><span><b>اتصال</b><small dir="ltr" style="text-align:right">0981302050</small></span></a>
   </div>`,
-  accd:()=>`<div class="card"><b>بيانات الحساب</b>
+  accd:()=>demo?`<div class="card"><b>${esc(me.name)}</b><p>هذا حساب تجريبي ولا يحتاج إلى كلمة مرور.</p><button class="full" data-a="gt" data-id="acc">رجوع</button></div>`:`<div class="card"><b>بيانات الحساب</b>
     ${fld('acp','lock','كلمة السر الحالية','type="password" autocomplete="current-password"')}
     <small>أدخل كلمة السر الحالية لحفظ أي تغيير</small>
     <hr>
@@ -784,7 +810,11 @@ async function boot(u){
   listen();go(first1(),true);
 }
 const hideSplash=()=>{if(ready)return;ready=true;setTimeout(()=>$('splash').classList.add('off'),900)};
-onAuthStateChanged(auth,u=>{
+if(demo){
+  S.cart=JSON.parse(sessionStorage.getItem('demo-cart')||'{}');
+  addEventListener('pagehide',()=>sessionStorage.setItem('demo-cart',JSON.stringify(S.cart)));
+  boot({uid:demo}).finally(()=>$('splash').classList.add('off'));
+}else onAuthStateChanged(auth,u=>{
   if(busy)return;
   if(u)boot(u).catch(e=>toast(errMsg(e))).finally(hideSplash);
   else{off();me=null;S.cart={};S.o1=[];S.my=[];S.chats=[];S.sc=null;S.cid='';$('app').hidden=true;$('auth').hidden=false;hideSplash()}
@@ -814,6 +844,7 @@ const act={
     }catch(e){busy=false;throw e}
   },
   out(){
+    if(demo)return location.assign(location.pathname);
     $('sh').hidden=false;
     $('shc').innerHTML=`<div class="c" style="padding:6px 0 10px"><span style="color:var(--bad)">${I('power','big')}</span><b style="display:block;font-size:19px;margin:8px 0 4px">تسجيل الخروج</b><p class="mu">هل تود تسجيل الخروج من الحساب؟</p></div>
     <div class="two"><button class="bad" data-a="outok">نعم</button><button class="gh" data-a="shx">لا</button></div>`;
@@ -864,7 +895,7 @@ const act={
     if(!pk){if(S.km==null)await calcFee();if(S.km==null)return toast('تعذر حساب المسافة، حاول مجددًا');km=S.km;fee=feeOf()}
     const total=Math.round((sub+fee)*100)/100;
     const r=await addDoc(collection(db,'orders'),{userId:me.uid,userName:me.name||me.username,userPhoto:me.photo||'',phone:ph,address:ad,lat:pk?0:S.loc.lat,lng:pk?0:S.loc.lng,acc:pk?0:S.loc.acc||0,type:pk?'pickup':'delivery',sub,km:+km.toFixed(2),fee,kmEst:!pk&&S.kest,addrNote:$('cd').value.trim(),note:$('cn').value.trim(),items,total,when:w,pay:'unpaid',payRef:'',payName:'',payMsg:'',status:'new',driverId:'',driverName:'',createdAt:serverTimestamp()});
-    S.cart={};vib(80);ntf(r.id);go('my');act.payopen(r.id,total);
+    S.cart={};vib(80);ntf(r.id);go('my');if(demo)toast('تم إنشاء طلب تجريبي');else act.payopen(r.id,total);
   },
   cancel:id=>updateDoc(doc(db,'orders',id),{status:'cancelled'}).then(()=>ntf(id)),
   take(id){const o=S.o2.find(x=>x.id==id);return sU(doc(db,'orders',id),{accepted:true},o&&o.status=='ready'?{status:'delivering',startedAt:serverTimestamp()}:{}).then(()=>{ntf(id);vib(30);toast('تم استلام الطلب');go('mine')})},
@@ -1055,6 +1086,14 @@ document.addEventListener('change',async e=>{
   catch(x){toast('فشل رفع الصورة: '+(x.name=='AbortError'?'انتهت المهلة':x.message||x.code))}
   finally{IMG.busy=false;if(S.tab=='acc')upd.acc()}
 });
+if(demo){
+  document.addEventListener('click',e=>{
+    const action=e.target.closest('[data-a]')?.dataset.a;
+    if(['dadd','ddel','asave','ppick','apick','payopen','tg','tgoff'].includes(action)){
+      e.preventDefault();e.stopImmediatePropagation();toast('هذه الميزة غير متاحة في التجربة');
+    }
+  },true);
+}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)try{run(act[b.dataset.a]?.(b.dataset.id,b))}catch(x){toast('خطأ: '+(x.message||x))}});
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.ch)run(chg[t.dataset.ch](t.dataset.id,t.type=='checkbox'?t.checked:t.value))});
 document.addEventListener('input',e=>{if(e.target.id=='sq'){S.q=e.target.value;upd.menu()}});
