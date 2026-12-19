@@ -8,7 +8,7 @@ void main() {
     await tester.pumpWidget(const WasselApp());
     await tester.pumpAndSettle();
     expect(
-      find.text('تعذر تشغيل وصّل. تأكد من إعدادات Firebase والخادم.'),
+      find.text('تعذر تشغيل Wassel. تأكد من إعدادات Firebase والخادم.'),
       findsOneWidget,
     );
   });
