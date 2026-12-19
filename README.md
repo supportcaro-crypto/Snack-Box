@@ -51,8 +51,8 @@ flutter build ios --dart-define-from-file=firebase.ios.json
    و`keyPassword`، ثم شغّل `flutter build apk --release --dart-define-from-file=firebase.android.json`.
    احتفظ بملف المفتاح وكلمات المرور خارج GitHub.
 
-عند ضبط معرّف Google في `apk-builder`، ينتج النوت بوك
-`Wassel-Android-unsigned.apk` لتوقيعه محليًا بالشهادة المسجّلة.
+ينتج `apk-builder` نسخة Release بمعمارية `arm64-v8a` باسم
+`Wassel-Android-unsigned.apk` لتوقيعها محليًا بالشهادة المسجّلة.
 
 دخول Google الجديد ينشئ حساب زبون بعد إكمال الملف الشخصي. حسابات اسم
 المستخدم وكلمة المرور الحالية تستمر بخيارها المعتاد.
