@@ -480,6 +480,7 @@ class _MarketState extends State<Market> {
       (s, d) => s + (d['price'] as int) * (cart[d['id']] ?? 0),
     );
     final fee = data!['fee'] as int;
+    final restaurantFee = (data!['restaurantFee'] as int?) ?? 0;
     return page([
       TextButton(
         onPressed: () => setState(() => selected = null),
@@ -523,7 +524,7 @@ class _MarketState extends State<Market> {
           '${total + fee} ل.س',
           'الوجبات $total • التوصيل $fee • رصيدك ${data!["balance"]}',
         ),
-        if (fee == 0)
+        if (fee + restaurantFee == 0)
           const Text('بانتظار تحديد أجرة التوصيل')
         else
           button('الدفع من المحفظة', () async {
@@ -581,6 +582,9 @@ class _MarketState extends State<Market> {
     }
 
     return page([
+      Text(
+        'مساهمتك في أجرة المندوب ${data!["restaurantFee"] ?? 0} ل.س لكل طلب • عمولة Wassel ${((data!["commissionBps"] ?? 0) / 100).toStringAsFixed(2)}٪',
+      ),
       hero(
         shop?['name'] ?? 'افتح مطعمك',
         shop?['description'] ?? 'أضف الاسم والموقع ثم جهّز قائمة الطعام',
@@ -671,7 +675,16 @@ class _MarketState extends State<Market> {
                     .map((d) => '${d["qty"]} × ${d["name"]}')
                     .join('، '),
               ),
-              Text('الطعام ${o["subtotal"]} • التوصيل ${o["fee"]} ل.س'),
+              Text('الطعام ${o["subtotal"]} ل.س'),
+              if (role == 'customer') Text('أجرتك للتوصيل ${o["fee"]} ل.س'),
+              if (role == 'driver' || role == 'admin')
+                Text(
+                  'أجرة المندوب ${o["driverPay"] ?? o["fee"]} ل.س • من الزبون ${o["fee"]} • من المطعم ${o["restaurantFee"] ?? 0}',
+                ),
+              if (role == 'restaurant' || role == 'admin')
+                Text(
+                  'مساهمة المطعم ${o["restaurantFee"] ?? 0} • عمولة Wassel ${o["commission"] ?? 0} • صافي المطعم ${o["restaurantNet"] ?? o["subtotal"]} ل.س',
+                ),
               Text(
                 'المندوب ${o["driverName"]}\n${o["address"]} • ${o["phone"]}',
               ),
@@ -870,16 +883,56 @@ class _MarketState extends State<Market> {
       });
 
   Widget admin() => page([
-    hero('إدارة Wassel', 'أجرة التوصيل الحالية ${data!["fee"]} ل.س'),
+    hero(
+      'إدارة Wassel',
+      'عمولات المنصة ${data!["commissionBalance"] ?? 0} ل.س',
+    ),
+    Text(
+      'أجرة التوصيل • الزبون ${data!["fee"]} ل.س • المطعم ${data!["restaurantFee"] ?? 0} ل.س',
+    ),
+    Text(
+      'نسبة ربح Wassel ${((data!["commissionBps"] ?? 0) / 100).toStringAsFixed(2)}٪ من ثمن الوجبات',
+    ),
+    button('تحديد نسبة الربح', () async {
+      final input = await ask('نسبة الربح من ٠ إلى ١٠٠٪', initial: '');
+      if (input == null) return;
+      final normalized = input.replaceAll('٫', '.').replaceAll(',', '.');
+      final valid = RegExp(r'^\d{1,3}(\.\d{1,2})?$').hasMatch(normalized);
+      if (!valid) {
+        if (mounted)
+          message(
+            context,
+            'أدخل النسبة بالأرقام مع منزلتين عشريتين على الأكثر',
+          );
+        return;
+      }
+      await send('commission', {
+        'basisPoints': (double.parse(normalized) * 100).round(),
+      });
+    }),
     button(
       'عرض باركود الشحن الحالي',
       () => showCode('market/deposit-code', 'باركود الإدارة'),
     ),
     button('ضبط رقم وباركود الشحن', () => editCode('deposit-code')),
     const Padding(padding: EdgeInsets.all(12), child: Text(payoutSchedule)),
-    button('تحديد حصة المندوب', () async {
-      final s = await ask('أجرة التوصيل بالليرة', numeric: true);
-      if (s != null) await send('fee', {'fee': int.tryParse(s)});
+    button('تحديد أجرة المندوب لكل طلب', () async {
+      final customer = await ask(
+        'حصة الزبون من أجرة المندوب',
+        numeric: true,
+        initial: '${data!["fee"]}',
+      );
+      if (customer == null || !mounted) return;
+      final restaurant = await ask(
+        'حصة المطعم من أجرة المندوب',
+        numeric: true,
+        initial: '${data!["restaurantFee"] ?? 0}',
+      );
+      if (restaurant == null) return;
+      await send('fee', {
+        'fee': int.tryParse(customer),
+        'restaurantFee': int.tryParse(restaurant),
+      });
     }),
     for (final p in list(data!['people']))
       Panel(
