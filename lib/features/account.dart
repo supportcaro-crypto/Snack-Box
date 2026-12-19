@@ -67,7 +67,8 @@ class _AccountPageState extends State<AccountPage> {
                 user.value('name', user.value('username')),
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
-              Text(user.value('username'), textDirection: TextDirection.ltr),
+              if (user.value('username').isNotEmpty)
+                Text(user.value('username'), textDirection: TextDirection.ltr),
               Wrap(
                 spacing: 8,
                 alignment: WrapAlignment.center,
@@ -167,7 +168,7 @@ class _AccountPageState extends State<AccountPage> {
                 title: const Text('تسجيل الخروج'),
                 onTap: () => action(context, () async {
                   if (await confirm(context, 'تسجيل الخروج من وصّل؟')) {
-                    await api.auth.signOut();
+                    await api.signOut();
                   }
                 }),
               ),
@@ -222,11 +223,14 @@ class _ProfilePageState extends State<_ProfilePage> {
       final api = widget.api;
       final user = api.auth.currentUser!;
       final nextName = username.text.trim().toLowerCase();
-      final changeUsername = nextName != widget.user.value('username');
-      if (name.text.trim().isEmpty ||
-          !RegExp(r'^[a-z0-9_.]{3,20}$').hasMatch(nextName)) {
+      final changeUsername =
+          api.usesUsernamePassword && nextName != widget.user.value('username');
+      if (name.text.trim().isEmpty) {
+        throw const WasselException('أدخل اسمك الكامل');
+      }
+      if (changeUsername && !RegExp(r'^[a-z0-9_.]{3,20}$').hasMatch(nextName)) {
         throw const WasselException(
-          'أدخل الاسم واسم مستخدم من 3 إلى 20 حرفًا إنجليزيًا أو رقمًا',
+          'أدخل اسم مستخدم من 3 إلى 20 حرفًا إنجليزيًا أو رقمًا',
         );
       }
       if (newPassword.text.isNotEmpty && newPassword.text.length < 6) {
@@ -266,12 +270,15 @@ class _ProfilePageState extends State<_ProfilePage> {
       children: [
         for (final field in <(TextEditingController, String, bool)>[
           (name, 'الاسم الكامل', false),
-          (username, 'اسم المستخدم', false),
+          if (widget.api.usesUsernamePassword)
+            (username, 'اسم المستخدم', false),
           (phone, 'رقم الهاتف', false),
           if (widget.user.value('role') == 'driver')
             (vehicle, 'نوع المركبة أو رقم اللوحة', false),
-          (currentPassword, 'كلمة المرور الحالية لتغيير بيانات الدخول', true),
-          (newPassword, 'كلمة مرور جديدة', true),
+          if (widget.api.usesUsernamePassword) ...[
+            (currentPassword, 'كلمة المرور الحالية لتغيير بيانات الدخول', true),
+            (newPassword, 'كلمة مرور جديدة', true),
+          ],
         ])
           Padding(
             padding: const EdgeInsets.only(bottom: 12),

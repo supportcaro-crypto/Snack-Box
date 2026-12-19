@@ -47,6 +47,26 @@ flutter build ios --dart-define-from-file=firebase.ios.json
 يمكن توزيع نسخ الاختبار على المختبِرين عبر Firebase App Distribution بعد تسجيلها.
 يستضيف Render الـ API ويستضيف Firebase الحسابات والبيانات. رفع ملفات الصور اختياري ويتطلب Cloud Storage على Blaze.
 
+## تسجيل الدخول باستخدام Google على Android
+
+1. في إعدادات تطبيق Android `app.supportcaro.wassel` على Firebase، أضف
+   بصمتَي SHA-1 وSHA-256 لشهادة توقيع الـ APK الذي ستثبّته.
+2. فعّل **Google** ضمن **Authentication → Sign-in method** واختر بريد دعم
+   للمشروع، ثم نزّل نسخة محدّثة من `google-services.json`.
+3. انسخ `client_id` الخاص بعميل OAuth من النوع `client_type: 3` إلى
+   `FIREBASE_GOOGLE_WEB_CLIENT_ID` في إعدادات بناء Flutter أو متغيّرات
+   `apk-builder`. هذا معرّف عميل ويب، وتُمرّره الحزمة إلى Google Sign-In.
+4. وقّع الـ APK بالشهادة المسجّلة. لبناء نسخة محلية موقّعة، استخدم
+   `android/key.properties` بالقيم `storeFile` و`storePassword` و`keyAlias`
+   و`keyPassword`، ثم شغّل `flutter build apk --release --dart-define-from-file=firebase.android.json`.
+   احتفظ بملف المفتاح وكلمات المرور خارج GitHub.
+
+عند ضبط معرّف Google في `apk-builder`، ينتج النوت بوك
+`Wassel-Android-unsigned.apk` لتوقيعه محليًا بالشهادة المسجّلة.
+
+دخول Google الجديد ينشئ حساب زبون بعد إكمال الملف الشخصي. حسابات اسم
+المستخدم وكلمة المرور الحالية تستمر بخيارها المعتاد.
+
 ## التحقق
 
 ```sh

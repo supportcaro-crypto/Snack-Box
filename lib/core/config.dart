@@ -1,4 +1,5 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 
 class WasselConfig {
   static const apiUrl = String.fromEnvironment('WASSEL_API_URL');
@@ -9,12 +10,21 @@ class WasselConfig {
     'FIREBASE_MESSAGING_SENDER_ID',
   );
   static const bucket = String.fromEnvironment('FIREBASE_STORAGE_BUCKET');
+  static const googleWebClientId = String.fromEnvironment(
+    'FIREBASE_GOOGLE_WEB_CLIENT_ID',
+  );
 
   static const requiredValues = [apiUrl, projectId, apiKey, appId, senderId];
   static bool get uploadsEnabled => bucket.isNotEmpty;
+  static bool get googleSignInEnabled =>
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android &&
+      googleWebClientId.isNotEmpty;
 
   static bool get declared =>
-      uploadsEnabled || requiredValues.any((value) => value.isNotEmpty);
+      uploadsEnabled ||
+      googleWebClientId.isNotEmpty ||
+      requiredValues.any((value) => value.isNotEmpty);
   static bool get configured =>
       requiredValues.every((value) => value.isNotEmpty);
 

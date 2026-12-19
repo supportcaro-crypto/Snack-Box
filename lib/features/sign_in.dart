@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/config.dart';
 import '../core/ui.dart';
 import '../core/wassel_data.dart';
 
@@ -14,7 +15,9 @@ class SignInPage extends StatefulWidget {
 class _SignInPageState extends State<SignInPage> {
   final username = TextEditingController();
   final password = TextEditingController();
-  final name = TextEditingController();
+  late final name = TextEditingController(
+    text: widget.complete ? widget.api.auth.currentUser?.displayName : null,
+  );
   final phone = TextEditingController();
   final form = GlobalKey<FormState>();
   bool registering = false;
@@ -56,6 +59,12 @@ class _SignInPageState extends State<SignInPage> {
         );
       }
     });
+    if (mounted) setState(() => busy = false);
+  }
+
+  Future<void> signInWithGoogle() async {
+    setState(() => busy = true);
+    await action(context, widget.api.signInWithGoogle);
     if (mounted) setState(() => busy = false);
   }
 
@@ -157,11 +166,16 @@ class _SignInPageState extends State<SignInPage> {
                             : 'تسجيل الدخول',
                       ),
                     ),
+                    if (!creating && WasselConfig.googleSignInEnabled)
+                      OutlinedButton(
+                        onPressed: busy ? null : signInWithGoogle,
+                        child: const Text('تسجيل الدخول باستخدام Google'),
+                      ),
                     TextButton(
                       onPressed: busy
                           ? null
                           : widget.complete
-                          ? widget.api.auth.signOut
+                          ? widget.api.signOut
                           : () => setState(() => registering = !registering),
                       child: Text(
                         widget.complete

@@ -2,7 +2,10 @@ import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
+
+import 'config.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -50,9 +53,52 @@ class WasselData {
   final auth = FirebaseAuth.instance;
   final db = FirebaseFirestore.instance;
   final client = http.Client();
+  Future<void>? _googleInitialization;
+
+  bool get usesUsernamePassword {
+    final user = auth.currentUser;
+    return user != null &&
+        user.email?.endsWith('@snackbox.app') == true &&
+        user.providerData.any((provider) => provider.providerId == 'password');
+  }
 
   static String email(String username) =>
       '${username.trim().toLowerCase()}@snackbox.app';
+
+  Future<void> _initializeGoogle() => _googleInitialization ??= GoogleSignIn
+      .instance
+      .initialize(serverClientId: WasselConfig.googleWebClientId);
+
+  Future<void> signInWithGoogle() async {
+    try {
+      await _initializeGoogle();
+      final account = await GoogleSignIn.instance.authenticate();
+      final idToken = account.authentication.idToken;
+      if (idToken == null) {
+        throw const WasselException('تعذر تأكيد تسجيل الدخول مع Google');
+      }
+      await auth.signInWithCredential(
+        GoogleAuthProvider.credential(idToken: idToken),
+      );
+    } on GoogleSignInException catch (error) {
+      if (error.code == GoogleSignInExceptionCode.canceled) return;
+      throw const WasselException('تعذر تسجيل الدخول باستخدام Google');
+    }
+  }
+
+  Future<void> signOut() async {
+    final clearGoogleSession =
+        WasselConfig.googleSignInEnabled &&
+        (auth.currentUser?.providerData.any(
+              (provider) => provider.providerId == 'google.com',
+            ) ??
+            false);
+    await auth.signOut();
+    if (clearGoogleSession) {
+      await _initializeGoogle();
+      await GoogleSignIn.instance.signOut();
+    }
+  }
 
   Future<Json> call(String method, String path, [Json? body]) async {
     final token = await auth.currentUser?.getIdToken();
