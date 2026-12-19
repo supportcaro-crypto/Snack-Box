@@ -95,8 +95,16 @@ class _CustomerMenuState extends State<CustomerMenu> {
           ),
         ),
         if (selected.isEmpty)
-          const SliverToBoxAdapter(
-            child: Empty('ما في وجبات مطابقة للبحث', icon: Icons.search_off),
+          SliverToBoxAdapter(
+            child: widget.products.isEmpty
+                ? const Empty(
+                    'القائمة فاضية حاليًا',
+                    icon: Icons.restaurant_menu_rounded,
+                  )
+                : const Empty(
+                    'ما في وجبات مطابقة للبحث',
+                    icon: Icons.search_off_rounded,
+                  ),
           )
         else
           SliverPadding(
