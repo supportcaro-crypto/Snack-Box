@@ -6,19 +6,9 @@
 - `lib/core/` يحتوي الاتصال بـ Firebase والـ API ومكوّنات الواجهة.
 - `lib/features/` يحتوي القائمة والسلة والموقع والطلبات والإدارة وحساب المستخدم والدعم.
 - `android/` و`ios/` يحتويان إعدادات التطبيق وأيقونة وصّل.
-- `legacy/` يحتفظ بالواجهة القديمة كمرجع تجريبي مع فصل HTML وCSS وJavaScript.
+- `legacy/` يحتفظ بالواجهة القديمة كأرشيف للمشروع قبل Flutter مع فصل HTML وCSS وJavaScript.
 - [Snack-Box-Server](https://github.com/supportcaro-crypto/Snack-Box-Server)
   يحتوي الـ API وقواعد Firebase وتعليمات Render.
-
-## تجربة Android على جهاز
-
-يبدأ البناء بدون إعدادات في وضع التجربة المحلية. التصفح والسلة وإرسال الطلب
-التجريبي يعملون ببيانات محلية. لتشغيل هذا الوضع على جهاز Android موصول
-
-```sh
-flutter pub get
-flutter run
-```
 
 ## إعداد النسخة المتصلة
 
@@ -30,7 +20,7 @@ flutter run
 4. انسخ `firebase.example.json` إلى `firebase.android.json` أو `firebase.ios.json`.
    عبّئ `WASSEL_API_URL` بعنوان السيرفر و`FIREBASE_API_KEY` و`FIREBASE_APP_ID`
    من تسجيل التطبيق الموافق للمنصة. راجع معرّف المشروع ومعرّف المرسل.
-   اترك `FIREBASE_STORAGE_BUCKET` فارغًا على Spark. يمكنك إدخال روابط HTTPS للصور.
+   اترك `FIREBASE_STORAGE_BUCKET` فارغًا مع ImgBB على Spark.
    إعدادات التطبيق العلنية تدخل في تسليم Flutter. بيانات حساب الخدمة الخاصة تدخل
    في إعدادات Render فقط.
 5. شغّل المشروع على الجهاز أو ابنِ الحزمة التالية. يحتاج بناء iOS إلى macOS وXcode
@@ -45,7 +35,7 @@ flutter build ios --dart-define-from-file=firebase.ios.json
 للتوزيع العام على Android اضبط توقيع الإصدار ثم استخدم
 `flutter build appbundle --release --dart-define-from-file=firebase.android.json`.
 يمكن توزيع نسخ الاختبار على المختبِرين عبر Firebase App Distribution بعد تسجيلها.
-يستضيف Render الـ API ويستضيف Firebase الحسابات والبيانات. رفع ملفات الصور اختياري ويتطلب Cloud Storage على Blaze.
+يستضيف Render الـ API ويستضيف Firebase الحسابات والبيانات. يستقبل السيرفر ملفات الصور ويحفظها في ImgBB عند إعداد `IMAGE_STORAGE`.
 
 ## تسجيل الدخول باستخدام Google على Android
 
@@ -81,6 +71,5 @@ flutter test
 بعد نجاح مسار **Build Wassel APK from notebook** يظهر ملف
 **Wassel-Android-APK** في قسم Artifacts في GitHub Actions.
 
-اترك متغيرات البناء فارغة لتجربة التطبيق محليًا، أو أضف القيم المطلوبة من
-`firebase.example.json` كمتغيرات في مستودع `apk-builder` لتوصيله بـ Firebase
-وRender. يبقى سر حساب خدمة Firebase في Render.
+اضبط القيم المطلوبة من `firebase.example.json` في مستودع `apk-builder` حتى
+يُبنى التطبيق متصلًا بـ Firebase وRender. تبقى بيانات اعتماد السيرفر في Render.

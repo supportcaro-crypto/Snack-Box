@@ -8,57 +8,11 @@ import '../core/ui.dart';
 import '../core/wassel_data.dart';
 import 'location.dart';
 
-const demoProducts = [
-  Entry('burger', {
-    'name': 'برغر الدار',
-    'category': 'برغر',
-    'price': 6.50,
-    'desc': 'برغر مشوي مع صلصة الدار',
-  }),
-  Entry('pizza', {
-    'name': 'بيتزا مارغريتا',
-    'category': 'بيتزا',
-    'price': 8.00,
-    'desc': 'موزاريلا وطماطم وريحان',
-  }),
-  Entry('chicken', {
-    'name': 'دجاج مقرمش',
-    'category': 'وجبات',
-    'price': 7.25,
-    'desc': 'وجبة دجاج مع البطاطا',
-  }),
-  Entry('fries', {
-    'name': 'بطاطا ذهبية',
-    'category': 'جانبي',
-    'price': 2.50,
-    'desc': 'بطاطا مقرمشة بتتبيلة الدار',
-  }),
-  Entry('coffee', {
-    'name': 'قهوة مثلجة',
-    'category': 'مشروبات',
-    'price': 3.50,
-    'desc': 'قهوة باردة على الثلج',
-  }),
-  Entry('juice', {
-    'name': 'عصير برتقال',
-    'category': 'مشروبات',
-    'price': 3.00,
-    'desc': 'عصير برتقال منعش',
-  }),
-];
-
 class CustomerMenu extends StatefulWidget {
-  const CustomerMenu(
-    this.products,
-    this.quantities,
-    this.change, {
-    this.demo = false,
-    super.key,
-  });
+  const CustomerMenu(this.products, this.quantities, this.change, {super.key});
   final List<Entry> products;
   final Map<String, int> quantities;
   final void Function(String, int) change;
-  final bool demo;
 
   @override
   State<CustomerMenu> createState() => _CustomerMenuState();
@@ -195,7 +149,7 @@ class _CustomerMenuState extends State<CustomerMenu> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      ProductArt(item, demo: widget.demo, height: 107),
+                      ProductArt(item, height: 107),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
                         child: Column(
@@ -261,15 +215,9 @@ class _CustomerMenuState extends State<CustomerMenu> {
 }
 
 class ProductArt extends StatelessWidget {
-  const ProductArt(
-    this.item, {
-    required this.height,
-    this.demo = false,
-    super.key,
-  });
+  const ProductArt(this.item, {required this.height, super.key});
   final Entry item;
   final double height;
-  final bool demo;
 
   @override
   Widget build(BuildContext context) {
@@ -278,13 +226,6 @@ class ProductArt extends StatelessWidget {
       height: height,
       child: const Icon(Icons.restaurant_menu, size: 38),
     );
-    if (demo) {
-      return Image.asset(
-        'legacy/demo/${item.id}.jpg',
-        height: height,
-        fit: BoxFit.cover,
-      );
-    }
     final image = item.value('img');
     if (image.isEmpty) return fallback;
     return Image.network(
@@ -348,15 +289,15 @@ class CartPage extends StatefulWidget {
   const CartPage(
     this.products,
     this.cart, {
-    this.api,
-    this.user,
+    required this.api,
+    required this.user,
     required this.onPlaced,
     super.key,
   });
   final List<Entry> products;
   final CartController cart;
-  final WasselData? api;
-  final Entry? user;
+  final WasselData api;
+  final Entry user;
   final VoidCallback onPlaced;
 
   @override
@@ -365,7 +306,7 @@ class CartPage extends StatefulWidget {
 
 class _CartPageState extends State<CartPage> {
   final form = GlobalKey<FormState>();
-  late final phone = TextEditingController(text: widget.user?.value('phone'));
+  late final phone = TextEditingController(text: widget.user.value('phone'));
   final address = TextEditingController();
   final notes = TextEditingController();
   final addressNote = TextEditingController();
@@ -396,7 +337,6 @@ class _CartPageState extends State<CartPage> {
       quote = null;
     });
     final api = widget.api;
-    if (api == null) return;
     await action(context, () async {
       final result = await api.call('POST', 'orders/quote', chosen.fields);
       if (mounted && identical(point, chosen)) setState(() => quote = result);
@@ -428,12 +368,6 @@ class _CartPageState extends State<CartPage> {
   Future<void> place(List<Entry> items) async {
     if (busy || !form.currentState!.validate()) return;
     final api = widget.api;
-    if (api == null) {
-      widget.cart.clear();
-      message(context, 'تم الطلب التجريبي');
-      widget.onPlaced();
-      return;
-    }
     if (delivery && point == null) {
       message(context, 'حدد موقع التوصيل');
       return;
@@ -527,94 +461,90 @@ class _CartPageState extends State<CartPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (widget.api != null) ...[
-                  SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(
-                        value: false,
-                        label: Text('استلام'),
-                        icon: Icon(Icons.storefront_outlined),
-                      ),
-                      ButtonSegment(
-                        value: true,
-                        label: Text('توصيل'),
-                        icon: Icon(Icons.delivery_dining),
-                      ),
-                    ],
-                    selected: {delivery},
-                    onSelectionChanged: busy
-                        ? null
-                        : (values) => setState(() => delivery = values.single),
-                  ),
-                  const SizedBox(height: 12),
-                  if (delivery) ...[
-                    OutlinedButton.icon(
-                      onPressed: busy ? null : location,
-                      icon: const Icon(Icons.location_on_outlined),
-                      label: Text(
-                        point == null
-                            ? 'حدد الموقع على الخريطة'
-                            : 'تعديل موقع التوصيل',
-                      ),
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(
+                      value: false,
+                      label: Text('استلام'),
+                      icon: Icon(Icons.storefront_outlined),
                     ),
-                    TextFormField(
-                      controller: address,
-                      decoration: const InputDecoration(
-                        labelText: 'عنوان التوصيل',
-                      ),
-                      validator: (value) =>
-                          value!.trim().isEmpty ? 'أدخل عنوان التوصيل' : null,
+                    ButtonSegment(
+                      value: true,
+                      label: Text('توصيل'),
+                      icon: Icon(Icons.delivery_dining),
                     ),
-                    const SizedBox(height: 8),
-                    TextFormField(
-                      controller: addressNote,
-                      decoration: const InputDecoration(
-                        labelText: 'معلم قريب أو رقم البناء',
-                      ),
-                    ),
-                    const SizedBox(height: 8),
                   ],
+                  selected: {delivery},
+                  onSelectionChanged: busy
+                      ? null
+                      : (values) => setState(() => delivery = values.single),
+                ),
+                const SizedBox(height: 12),
+                if (delivery) ...[
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : location,
+                    icon: const Icon(Icons.location_on_outlined),
+                    label: Text(
+                      point == null
+                          ? 'حدد الموقع على الخريطة'
+                          : 'تعديل موقع التوصيل',
+                    ),
+                  ),
                   TextFormField(
-                    controller: phone,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(labelText: 'رقم الهاتف'),
+                    controller: address,
+                    decoration: const InputDecoration(
+                      labelText: 'عنوان التوصيل',
+                    ),
                     validator: (value) =>
-                        value!.trim().isEmpty ? 'أدخل رقم الهاتف' : null,
+                        value!.trim().isEmpty ? 'أدخل عنوان التوصيل' : null,
                   ),
                   const SizedBox(height: 8),
                   TextFormField(
-                    controller: notes,
+                    controller: addressNote,
                     decoration: const InputDecoration(
-                      labelText: 'ملاحظة للطلب',
+                      labelText: 'معلم قريب أو رقم البناء',
                     ),
                   ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.schedule),
-                    title: Text(
-                      date == null
-                          ? 'أقرب وقت'
-                          : MaterialLocalizations.of(context)
-                                .formatFullDate(date!),
-                    ),
-                    subtitle: date == null
-                        ? null
-                        : Text(TimeOfDay.fromDateTime(date!).format(context)),
-                    onTap: busy ? null : selectDate,
-                    trailing: date == null
-                        ? const Icon(Icons.edit_calendar_outlined)
-                        : IconButton(
-                            onPressed: () => setState(() => date = null),
-                            icon: const Icon(Icons.close),
-                          ),
-                  ),
-                  if (delivery)
-                    Text(
-                      quote == null
-                          ? 'رسوم التوصيل تُحسب عند تحديد الموقع'
-                          : 'التوصيل ${money(fee)}${quote!['kmEst'] == true ? ' تقريبًا' : ''}',
-                    ),
+                  const SizedBox(height: 8),
                 ],
+                TextFormField(
+                  controller: phone,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(labelText: 'رقم الهاتف'),
+                  validator: (value) =>
+                      value!.trim().isEmpty ? 'أدخل رقم الهاتف' : null,
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: notes,
+                  decoration: const InputDecoration(labelText: 'ملاحظة للطلب'),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.schedule),
+                  title: Text(
+                    date == null
+                        ? 'أقرب وقت'
+                        : MaterialLocalizations.of(context)
+                              .formatFullDate(date!),
+                  ),
+                  subtitle: date == null
+                      ? null
+                      : Text(TimeOfDay.fromDateTime(date!).format(context)),
+                  onTap: busy ? null : selectDate,
+                  trailing: date == null
+                      ? const Icon(Icons.edit_calendar_outlined)
+                      : IconButton(
+                          onPressed: () => setState(() => date = null),
+                          icon: const Icon(Icons.close),
+                        ),
+                ),
+                if (delivery)
+                  Text(
+                    quote == null
+                        ? 'رسوم التوصيل تُحسب عند تحديد الموقع'
+                        : 'التوصيل ${money(fee)}${quote!['kmEst'] == true ? ' تقريبًا' : ''}',
+                  ),
                 const SizedBox(height: 8),
                 Text(
                   'المجموع ${money(subtotal + (delivery ? fee : 0))}',

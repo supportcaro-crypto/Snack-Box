@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../core/config.dart';
 import '../core/ui.dart';
 import '../core/wassel_data.dart';
 import 'account.dart';
@@ -103,19 +102,18 @@ class _ProductEditorState extends State<_ProductEditor> {
         Wrap(
           spacing: 8,
           children: [
-            if (WasselConfig.uploadsEnabled)
-              TextButton.icon(
-                onPressed: busy
-                    ? null
-                    : () => run(() async {
-                        final url = await chooseImage(widget.api, 'product');
-                        if (url != null && mounted) {
-                          setState(() => image.text = url);
-                        }
-                      }),
-                icon: const Icon(Icons.photo),
-                label: const Text('اختيار صورة'),
-              ),
+            TextButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => run(() async {
+                      final url = await chooseImage(widget.api, 'product');
+                      if (url != null && mounted) {
+                        setState(() => image.text = url);
+                      }
+                    }),
+              icon: const Icon(Icons.photo),
+              label: const Text('اختيار صورة'),
+            ),
             if (image.text.trim().isNotEmpty)
               TextButton(
                 onPressed: busy ? null : () => setState(image.clear),

@@ -4,7 +4,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../core/config.dart';
 import '../core/ui.dart';
 import '../core/wassel_data.dart';
 
@@ -73,16 +72,15 @@ class _AccountPageState extends State<AccountPage> {
                 spacing: 8,
                 alignment: WrapAlignment.center,
                 children: [
-                  if (WasselConfig.uploadsEnabled)
-                    TextButton.icon(
-                      onPressed: busy
-                          ? null
-                          : () => run(() async {
-                              await chooseImage(api, 'profile');
-                            }),
-                      icon: const Icon(Icons.add_a_photo_outlined),
-                      label: const Text('تغيير الصورة'),
-                    ),
+                  TextButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () => run(() async {
+                            await chooseImage(api, 'profile');
+                          }),
+                    icon: const Icon(Icons.add_a_photo_outlined),
+                    label: const Text('تغيير الصورة'),
+                  ),
                   if (photo.isNotEmpty)
                     TextButton(
                       onPressed: busy

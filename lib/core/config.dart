@@ -15,16 +15,11 @@ class WasselConfig {
   );
 
   static const requiredValues = [apiUrl, projectId, apiKey, appId, senderId];
-  static bool get uploadsEnabled => bucket.isNotEmpty;
   static bool get googleSignInEnabled =>
       !kIsWeb &&
       defaultTargetPlatform == TargetPlatform.android &&
       googleWebClientId.isNotEmpty;
 
-  static bool get declared =>
-      uploadsEnabled ||
-      googleWebClientId.isNotEmpty ||
-      requiredValues.any((value) => value.isNotEmpty);
   static bool get configured =>
       requiredValues.every((value) => value.isNotEmpty);
 
@@ -34,7 +29,7 @@ class WasselConfig {
       appId: appId,
       messagingSenderId: senderId,
       projectId: projectId,
-      storageBucket: uploadsEnabled ? bucket : null,
+      storageBucket: bucket.isEmpty ? null : bucket,
     ),
   );
 }

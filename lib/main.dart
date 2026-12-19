@@ -13,25 +13,23 @@ import 'features/sign_in.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   WasselData? api;
-  Object? startupError;
-  if (WasselConfig.declared) {
-    try {
-      if (!WasselConfig.configured) {
-        throw const WasselException('إعدادات Firebase غير مكتملة');
-      }
-      await WasselConfig.initialize();
-      api = WasselData(WasselConfig.apiUrl);
-    } catch (error) {
-      startupError = error;
+  try {
+    if (!WasselConfig.configured) {
+      throw const WasselException('إعدادات Firebase غير مكتملة');
     }
+    await WasselConfig.initialize();
+    api = WasselData(WasselConfig.apiUrl);
+  } catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(exception: error, stack: stack),
+    );
   }
-  runApp(WasselApp(api: api, startupError: startupError));
+  runApp(WasselApp(api: api));
 }
 
 class WasselApp extends StatelessWidget {
-  const WasselApp({this.api, this.startupError, super.key});
+  const WasselApp({this.api, super.key});
   final WasselData? api;
-  final Object? startupError;
 
   static ThemeData theme(Brightness brightness) {
     final colors = ColorScheme.fromSeed(
@@ -83,12 +81,10 @@ class WasselApp extends StatelessWidget {
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     theme: theme(Brightness.light),
     darkTheme: theme(Brightness.dark),
-    home: startupError != null
+    home: api == null
         ? const Scaffold(
             body: Empty('تعذر تشغيل وصّل. تأكد من إعدادات Firebase والخادم.'),
           )
-        : api == null
-        ? const DemoPage()
         : _AuthGate(api!),
   );
 }
@@ -258,7 +254,6 @@ class WasselScaffold extends StatelessWidget {
     required this.change,
     required this.body,
     this.count = 0,
-    this.demo = false,
     super.key,
   });
   final String title;
@@ -267,19 +262,11 @@ class WasselScaffold extends StatelessWidget {
   final ValueChanged<int> change;
   final Widget body;
   final int count;
-  final bool demo;
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-      actions: [
-        if (demo)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 15),
-            child: Chip(label: Text('وضع التجربة')),
-          ),
-      ],
     ),
     body: body,
     bottomNavigationBar: NavigationBar(
@@ -294,62 +281,6 @@ class WasselScaffold extends StatelessWidget {
             label: tab.$1,
           ),
       ],
-    ),
-  );
-}
-
-class DemoPage extends StatefulWidget {
-  const DemoPage({super.key});
-  @override
-  State<DemoPage> createState() => _DemoPageState();
-}
-
-class _DemoPageState extends State<DemoPage> {
-  final cart = CartController('demo');
-  int tab = 0;
-  int placed = 0;
-  @override
-  void initState() {
-    super.initState();
-    cart.restore();
-  }
-
-  @override
-  void dispose() {
-    cart.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: cart,
-    builder: (context, _) => WasselScaffold(
-      title: 'Wassel | وصّل',
-      demo: true,
-      tabs: const [menuTab, cartTab, ordersTab],
-      index: tab,
-      change: (value) => setState(() => tab = value),
-      count: cart.quantities.values.fold(0, (a, b) => a + b),
-      body: IndexedStack(
-        index: tab,
-        children: [
-          CustomerMenu(demoProducts, cart.quantities, cart.change, demo: true),
-          CartPage(
-            demoProducts,
-            cart,
-            onPlaced: () => setState(() {
-              placed++;
-              tab = 2;
-            }),
-          ),
-          Empty(
-            placed == 0
-                ? 'ما في طلبات تجريبية بعد'
-                : 'تم إرسال $placed طلب تجريبي',
-            icon: Icons.receipt_long_outlined,
-          ),
-        ],
-      ),
     ),
   );
 }
