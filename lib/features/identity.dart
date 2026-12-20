@@ -107,7 +107,7 @@ class IdentityFieldsState extends State<IdentityFields> {
           autocorrect: false,
           maxLength: 20,
           decoration: const InputDecoration(
-            labelText: 'اسم المستخدم للمطعم',
+            labelText: 'اسم المستخدم للمتجر',
             helperText: 'اسم بالإنجليزية يستطيع الزبائن البحث عنه',
           ),
         ),

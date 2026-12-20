@@ -520,12 +520,12 @@ class _SettingsEditorState extends State<_SettingsEditor> {
               },
               icon: const Icon(Icons.location_on_outlined),
               label: Text(
-                point == null ? 'حدد موقع المطعم' : 'تغيير موقع المطعم',
+                point == null ? 'حدد موقع المتجر' : 'تغيير موقع المتجر',
               ),
             ),
             TextField(
               controller: address,
-              decoration: const InputDecoration(labelText: 'عنوان المطعم'),
+              decoration: const InputDecoration(labelText: 'عنوان المتجر'),
             ),
             const SizedBox(height: 8),
             TextField(

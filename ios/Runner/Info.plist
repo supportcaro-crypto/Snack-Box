@@ -71,6 +71,6 @@
 	<key>NSCameraUsageDescription</key>
 	<string>تستخدم الكاميرا لالتقاط صورة توثيق الهوية.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>يمكنك اختيار صورة لحسابك أو لمنتجات المطعم أو لتوثيق الهوية.</string>
+	<string>يمكنك اختيار صورة لحسابك أو لمنتجات المتجر أو لتوثيق الهوية.</string>
 </dict>
 </plist>

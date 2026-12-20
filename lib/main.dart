@@ -32,7 +32,10 @@ Future<Startup> _start() async {
   await WasselConfig.initialize();
   final seen = await SharedPreferencesAsync().getBool(welcomeKey) ?? false;
   await splash;
-  return (api: WasselData(WasselConfig.apiUrl), showWelcome: !seen);
+  return (
+    api: WasselData(WasselConfig.apiUrl),
+    showWelcome: !seen && (appRole == null || appRole == 'customer'),
+  );
 }
 
 class WasselApp extends StatelessWidget {
@@ -44,7 +47,7 @@ class WasselApp extends StatelessWidget {
     valueListenable: appearance,
     builder: (_, mode, _) => MaterialApp(
       themeMode: mode,
-      title: 'Wassel',
+      title: appName,
       debugShowCheckedModeBanner: false,
       locale: const Locale('ar'),
       supportedLocales: const [Locale('ar')],
@@ -209,7 +212,7 @@ class _SessionState extends State<_Session> {
         final awaitingPartner =
             role == 'customer' && ['restaurant', 'driver'].contains(target);
         return Scaffold(
-          appBar: AppBar(title: Text(awaitingPartner ? 'حسابي' : 'Wassel')),
+          appBar: AppBar(title: Text(awaitingPartner ? 'حسابي' : appName)),
           body: awaitingPartner
               ? AccountPage(widget.api, user)
               : Center(

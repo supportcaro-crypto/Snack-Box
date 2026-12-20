@@ -68,7 +68,7 @@ class _CustomerMenuState extends State<CustomerMenu> {
                   onChanged: (value) =>
                       setState(() => search = value.trim().toLowerCase()),
                   decoration: const InputDecoration(
-                    hintText: 'ابحث عن وجبة',
+                    hintText: 'ابحث عن منتج أو خدمة',
                     prefixIcon: Icon(Icons.search),
                   ),
                 ),
@@ -102,7 +102,7 @@ class _CustomerMenuState extends State<CustomerMenu> {
                     icon: Icons.restaurant_menu_rounded,
                   )
                 : const Empty(
-                    'ما في وجبات مطابقة للبحث',
+                    'ما في منتجات مطابقة للبحث',
                     icon: Icons.search_off_rounded,
                   ),
           )

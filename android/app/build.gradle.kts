@@ -66,18 +66,18 @@ android {
         }
         create("restaurant") {
             dimension = "audience"
-            applicationIdSuffix = ".restaurant"
-            resValue("string", "wassel_app_name", "Wassel متاجر")
+            applicationIdSuffix = ".restau"
+            resValue("string", "wassel_app_name", "Wassel للمتاجر")
         }
         create("driver") {
             dimension = "audience"
             applicationIdSuffix = ".driver"
-            resValue("string", "wassel_app_name", "Wassel مندوب")
+            resValue("string", "wassel_app_name", "Wassel للتوصيل")
         }
         create("admin") {
             dimension = "audience"
             applicationIdSuffix = ".admin"
-            resValue("string", "wassel_app_name", "Wassel إدارة")
+            resValue("string", "wassel_app_name", "Wassel للإدارة")
         }
     }
 

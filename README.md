@@ -1,7 +1,7 @@
 # Wassel
 
 تطبيق لطلب المنتجات والخدمات والتوصيل مبني بـ Flutter لـ Android وiOS. شاشاته عربية من اليمين
-إلى اليسار، وفيه حسابات للزبون والمطعم والمندوب والإدارة.
+إلى اليسار، وفيه حسابات للزبون والمتجر والمندوب والإدارة.
 
 - `lib/core/` يحتوي الاتصال بـ Firebase والـ API ومكوّنات الواجهة.
 - `lib/features/` يحتوي القائمة والسلة والموقع والطلبات والإدارة وحساب المستخدم والدعم.
@@ -80,7 +80,7 @@ flutter test
 | النسخة | Android application ID | متغير Firebase في apk-builder |
 | --- | --- | --- |
 | الزبون `customer` | `app.supportcaro.wassel` | `FIREBASE_APP_ID` |
-| المتجر `restaurant` | `app.supportcaro.wassel.restaurant` | `FIREBASE_RESTAURANT_APP_ID` |
+| المتجر `restaurant` | `app.supportcaro.wassel.restau` | `FIREBASE_RESTAURANT_APP_ID` |
 | المندوب `driver` | `app.supportcaro.wassel.driver` | `FIREBASE_DRIVER_APP_ID` |
 | الإدارة `admin` | `app.supportcaro.wassel.admin` | `FIREBASE_ADMIN_APP_ID` |
 

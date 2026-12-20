@@ -7,3 +7,10 @@ String? get appRole => switch (appFlavor) {
   'admin' => 'admin',
   _ => null,
 };
+
+String get appName => switch (appRole) {
+  'restaurant' => 'Wassel للمتاجر',
+  'driver' => 'Wassel للتوصيل',
+  'admin' => 'Wassel للإدارة',
+  _ => 'Wassel',
+};
