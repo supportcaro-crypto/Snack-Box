@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wassel/core/appearance.dart';
+import 'package:wassel/core/app_role.dart';
 import 'package:wassel/core/wassel_data.dart';
 import 'package:wassel/features/market.dart';
 import 'package:wassel/features/market_forms.dart';
@@ -134,15 +135,19 @@ void main() {
       },
     );
   }
-  testWidgets('Role selection is offered at registration only', (tester) async {
+  testWidgets('Registration uses the selected build role', (tester) async {
     size(tester, 320);
     await tester.pumpWidget(app(SignInPage(DemoApi())));
     await tester.pumpAndSettle();
     expect(find.text('نوع الحساب'), findsNothing);
     await tester.tap(find.text('إنشاء حساب جديد'));
     await tester.pumpAndSettle();
-    expect(find.text('مطعم'), findsOneWidget);
-    expect(find.text('مندوب توصيل'), findsOneWidget);
+    expect(find.text('الاسم الكامل'), findsOneWidget);
+    expect(find.text('مطعم'), appRole == null ? findsOneWidget : findsNothing);
+    expect(
+      find.text('مندوب توصيل'),
+      appRole == null ? findsOneWidget : findsNothing,
+    );
   });
 
   testWidgets('Pickup requires confirmation and has no delivery fee', (
