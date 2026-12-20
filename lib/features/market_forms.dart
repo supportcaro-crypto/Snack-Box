@@ -1,3 +1,9 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import '../core/ui.dart';
+import 'photos.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/icons.dart';
@@ -76,6 +82,8 @@ class InlineForm extends StatefulWidget {
     required this.label,
     required this.busy,
     this.extra,
+    this.photoLabel,
+    this.photoUrl,
     this.amounts = false,
     super.key,
   });
@@ -83,6 +91,7 @@ class InlineForm extends StatefulWidget {
   final Future<void> Function(Json) submit;
   final String label;
   final Widget? extra;
+  final String? photoLabel, photoUrl;
   final bool busy, amounts;
   @override
   State<InlineForm> createState() => _InlineFormState();
@@ -93,6 +102,68 @@ class _InlineFormState extends State<InlineForm>
   @override
   bool get wantKeepAlive => true;
   final form = GlobalKey<FormState>();
+  Uint8List? photo;
+  bool changed = false, picking = false;
+
+  Future<void> selectPhoto() async {
+    if (picking || widget.busy) return;
+    setState(() => picking = true);
+    await action(context, () async {
+      final result = await pickPhoto();
+      if (mounted && result != null) {
+        setState(() {
+          photo = result;
+          changed = true;
+        });
+      }
+    });
+    if (mounted) setState(() => picking = false);
+  }
+
+  Widget photoEditor(String label) {
+    final url = changed ? '' : widget.photoUrl ?? '';
+    final hasPhoto = photo != null || url.isNotEmpty;
+    return Row(
+      spacing: 12,
+      children: [
+        Photo(url, label: label, size: 76, bytes: photo),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
+            children: [
+              OutlinedButton.icon(
+                onPressed: picking || widget.busy ? null : selectPhoto,
+                icon: const Icon(Icons.photo_library_outlined, size: 19),
+                label: Text(
+                  hasPhoto ? 'تغيير $label' : 'إضافة $label',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              if (hasPhoto)
+                TextButton(
+                  onPressed: picking || widget.busy
+                      ? null
+                      : () => setState(() {
+                          photo = null;
+                          changed = true;
+                        }),
+                  child: const Text('إزالة الصورة'),
+                ),
+              if (!hasPhoto && changed && (widget.photoUrl ?? '').isNotEmpty)
+                TextButton(
+                  onPressed: widget.busy
+                      ? null
+                      : () => setState(() => changed = false),
+                  child: const Text('تراجع عن الإزالة'),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   late final inputs = {
     for (final f in widget.fields)
       f.key: TextEditingController(text: f.initial),
@@ -114,6 +185,7 @@ class _InlineFormState extends State<InlineForm>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 14,
         children: [
+          if (widget.photoLabel case final String label) photoEditor(label),
           if (widget.amounts)
             Wrap(
               spacing: 8,
@@ -157,12 +229,16 @@ class _InlineFormState extends State<InlineForm>
           FilledButton.icon(
             icon: const LineIcon('check', size: 20),
             label: Text(widget.label),
-            onPressed: widget.busy
+            onPressed: widget.busy || picking
                 ? null
                 : () async {
                     if (!form.currentState!.validate()) return;
                     FocusScope.of(context).unfocus();
                     await widget.submit({
+                      if (changed)
+                        'photoData': photo == null
+                            ? null
+                            : base64Encode(photo!),
                       for (final f in widget.fields)
                         f.key: f.parse(inputs[f.key]!.text),
                     });

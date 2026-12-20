@@ -20,6 +20,7 @@ import '../core/wassel_data.dart';
 import 'account.dart';
 import 'location.dart';
 import 'notifications.dart';
+import 'photos.dart';
 
 List<Json> list(dynamic value) => (value as List? ?? []).cast<Json>();
 LatLng coords(Json r) =>
@@ -545,24 +546,22 @@ class _MarketState extends State<Market> {
               child: Row(
                 spacing: 12,
                 children: [
-                  Container(
-                    width: 58,
-                    height: 62,
-                    decoration: BoxDecoration(
+                  Photo(
+                    s['photo'] ?? '',
+                    label: s['name'],
+                    size: 62,
+                    placeholder: ColoredBox(
                       color: s['open']
                           ? gold
-                          : Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Center(
-                      child: LineIcon(
-                        cuisine(s),
-                        size: 31,
-                        color: s['open']
-                            ? navy
-                            : Theme.of(context).colorScheme.onSurfaceVariant,
+                          : Theme.of(context).scaffoldBackgroundColor,
+                      child: Center(
+                        child: LineIcon(
+                          cuisine(s),
+                          size: 31,
+                          color: s['open']
+                              ? navy
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
@@ -654,69 +653,117 @@ class _MarketState extends State<Market> {
           label: const Text('كل المطاعم'),
         ),
       ),
-      hero(r['name'], r['description'] ?? '', icon: 'shop'),
+      if ((r['photo'] ?? '').isEmpty)
+        hero(r['name'], r['description'] ?? '', icon: 'shop')
+      else
+        Panel(
+          child: Row(
+            spacing: 14,
+            children: [
+              Photo(r['photo'], label: r['name'], size: 84),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      r['name'],
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 21,
+                      ),
+                    ),
+                    Text(r['description'] ?? ''),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       if (dishes.isEmpty)
         const Empty('لا توجد أطباق حاليًا', icon: Icons.restaurant_menu),
       for (final d in dishes)
         Card(
           child: Padding(
             padding: const EdgeInsets.all(13),
-            child: Row(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
+              runSpacing: 8,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        d['name'],
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 10,
+                  children: [
+                    if ((d['photo'] ?? '').isNotEmpty)
+                      Photo(d['photo'], label: d['name'], size: 68),
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            d['name'],
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            syp(d['price']),
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        syp(d['price']),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                for (final step in [1, 0, -1])
-                  if (step == 0)
-                    SizedBox(
-                      width: 23,
-                      child: Text(
-                        '${cart[d["id"]] ?? 0}',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    )
-                  else
-                    IconButton.filled(
-                      tooltip: step == 1
-                          ? 'إضافة ${d["name"]}'
-                          : 'إنقاص ${d["name"]}',
-                      style: IconButton.styleFrom(
-                        backgroundColor: step == 1
-                            ? gold
-                            : Theme.of(context).scaffoldBackgroundColor,
-                        foregroundColor: step == 1
-                            ? navy
-                            : Theme.of(context).colorScheme.onSurface,
-                      ),
-                      onPressed: busy || (step < 0 && (cart[d['id']] ?? 0) == 0)
-                          ? null
-                          : () => setState(() {
-                              cart[d['id']] = ((cart[d['id']] ?? 0) + step)
-                                  .clamp(0, 99)
-                                  .toInt();
-                              key = const Uuid().v4();
-                            }),
-                      icon: LineIcon(step == 1 ? 'plus' : 'minus', size: 20),
                     ),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [
+                    for (final step in [1, 0, -1])
+                      if (step == 0)
+                        SizedBox(
+                          width: 23,
+                          child: Text(
+                            '${cart[d["id"]] ?? 0}',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        )
+                      else
+                        IconButton.filled(
+                          tooltip: step == 1
+                              ? 'إضافة ${d["name"]}'
+                              : 'إنقاص ${d["name"]}',
+                          style: IconButton.styleFrom(
+                            backgroundColor: step == 1
+                                ? gold
+                                : Theme.of(context).scaffoldBackgroundColor,
+                            foregroundColor: step == 1
+                                ? navy
+                                : Theme.of(context).colorScheme.onSurface,
+                          ),
+                          onPressed:
+                              busy || (step < 0 && (cart[d['id']] ?? 0) == 0)
+                              ? null
+                              : () => setState(() {
+                                  cart[d['id']] = ((cart[d['id']] ?? 0) + step)
+                                      .clamp(0, 99)
+                                      .toInt();
+                                  key = const Uuid().v4();
+                                }),
+                          icon: LineIcon(
+                            step == 1 ? 'plus' : 'minus',
+                            size: 20,
+                          ),
+                        ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -781,6 +828,8 @@ class _MarketState extends State<Market> {
     final dishes = list(shop?['menu']);
     Widget dishForm([Json? dish]) => InlineForm(
       key: ValueKey(dish?['id'] ?? 'new-$dishRevision'),
+      photoLabel: 'صورة الطبق',
+      photoUrl: dish?['photo'],
       fields: [
         Field(
           'name',
@@ -809,6 +858,9 @@ class _MarketState extends State<Market> {
       ),
     );
     final details = InlineForm(
+      key: ValueKey(shop?['photo']),
+      photoLabel: 'صورة المطعم',
+      photoUrl: shop?['photo'],
       fields: [
         Field(
           'name',
@@ -872,6 +924,11 @@ class _MarketState extends State<Market> {
         panel('shop', 'جهّز مطعمك', [details])
       else ...[
         panel('shop', shop['name'], [
+          if ((shop['photo'] ?? '').isNotEmpty)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Photo(shop['photo'], label: shop['name'], size: 74),
+            ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('استقبال الطلبات'),
@@ -885,7 +942,7 @@ class _MarketState extends State<Market> {
             tilePadding: EdgeInsets.zero,
             childrenPadding: const EdgeInsets.symmetric(vertical: 14),
             leading: const LineIcon('edit'),
-            title: const Text('بيانات المطعم وموقعه'),
+            title: const Text('بيانات المطعم وصورته وموقعه'),
             children: [details],
           ),
         ]),
@@ -900,6 +957,9 @@ class _MarketState extends State<Market> {
             child: Column(
               children: [
                 ListTile(
+                  leading: (d['photo'] ?? '').isEmpty
+                      ? null
+                      : Photo(d['photo'], label: d['name'], size: 50),
                   title: Text(d['name']),
                   subtitle: Text(syp(d['price'])),
                   trailing: Row(

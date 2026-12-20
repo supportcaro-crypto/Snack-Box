@@ -2,7 +2,8 @@ import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:image_picker/image_picker.dart';
+
+import 'photos.dart';
 
 import '../core/ui.dart';
 import '../core/appearance.dart';
@@ -11,17 +12,8 @@ import '../core/roles.dart';
 import '../core/wassel_data.dart';
 
 Future<String?> chooseImage(WasselData api, String kind) async {
-  final image = await ImagePicker().pickImage(
-    source: ImageSource.gallery,
-    imageQuality: 78,
-    maxWidth: 1000,
-    maxHeight: 1000,
-  );
-  if (image == null) return null;
-  final body = await image.readAsBytes();
-  if (body.length > 2000000) {
-    throw const WasselException('اختر صورة أصغر من 2 ميغابايت');
-  }
+  final body = await pickPhoto();
+  if (body == null) return null;
   final response = await api.call('POST', 'uploads/$kind', {
     'image': base64Encode(body),
   });
@@ -66,6 +58,7 @@ class _AccountPageState extends State<AccountPage> {
                 onForegroundImageError: photo.isEmpty ? null : (_, _) {},
                 child: const Icon(Icons.person_outline, size: 36),
               ),
+              if (busy) const LinearProgressIndicator(),
               const SizedBox(height: 10),
               Text(
                 user.value('name', user.value('username')),
@@ -80,17 +73,23 @@ class _AccountPageState extends State<AccountPage> {
               if (user.value('username').isNotEmpty)
                 Text(user.value('username'), textDirection: TextDirection.ltr),
               Wrap(
-                spacing: 8,
+                spacing: 12,
+                runSpacing: 8,
                 alignment: WrapAlignment.center,
                 children: [
                   TextButton.icon(
                     onPressed: busy
                         ? null
                         : () => run(() async {
-                            await chooseImage(api, 'profile');
+                            final url = await chooseImage(api, 'profile');
+                            if (context.mounted && url != null) {
+                              message(context, 'تم حفظ الصورة الشخصية');
+                            }
                           }),
                     icon: const Icon(Icons.add_a_photo_outlined),
-                    label: const Text('تغيير الصورة'),
+                    label: Text(
+                      photo.isEmpty ? 'إضافة صورة شخصية' : 'تغيير الصورة',
+                    ),
                   ),
                   if (photo.isNotEmpty)
                     TextButton(
