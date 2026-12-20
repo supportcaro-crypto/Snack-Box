@@ -68,16 +68,21 @@ Widget app(Widget home, {bool dark = false}) => MaterialApp(
   localizationsDelegates: GlobalMaterialLocalizations.delegates,
   home: home,
 );
-Widget market(DemoApi api, String role, {String? request}) => Market(
+Widget market(
+  DemoApi api,
+  String role, {
+  String? request,
+  bool verified = true,
+}) => Market(
   api,
   Entry('test', {
     'role': role,
     'name': 'سارة أحمد',
     'phone': '0999999999',
     'request': request,
+    'identityStatus': verified ? 'approved' : 'pending',
   }),
   key: ValueKey(role),
-  legacy: () => const SizedBox(),
 );
 
 void size(WidgetTester tester, [double width = 390]) {
@@ -112,7 +117,9 @@ void main() {
         );
         expect(
           find.text('بيانات استلام المستحقات'),
-          role == 'restaurant' ? findsOneWidget : findsNothing,
+          ['restaurant', 'driver'].contains(role)
+              ? findsOneWidget
+              : findsNothing,
         );
         if (role == 'customer') {
           await tester.enterText(find.byType(TextFormField).first, '١٥٠٠٠');
@@ -138,7 +145,7 @@ void main() {
     expect(find.text('مندوب توصيل'), findsOneWidget);
   });
 
-  testWidgets('Cart address is inline and charging requires confirmation', (
+  testWidgets('Pickup requires confirmation and has no delivery fee', (
     tester,
   ) async {
     size(tester);
@@ -149,7 +156,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('إضافة فتّوش'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField), 'دمشق');
+    await tester.ensureVisible(find.text('استلام من المطعم'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('استلام من المطعم'));
+    await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
     await tester.ensureVisible(find.text('الدفع من المحفظة'));
     await tester.pumpAndSettle();
@@ -158,8 +168,27 @@ void main() {
     expect(api.posted, isEmpty);
     await tester.tap(find.text('تأكيد'));
     await tester.pumpAndSettle();
-    expect(api.posted['market/buy']?['address'], 'دمشق');
+    expect(api.posted['market/buy']?['type'], 'pickup');
+    expect(api.posted['market/buy']?['fee'], 0);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Unverified customers can browse and see locked dishes', (
+    tester,
+  ) async {
+    size(tester);
+    final api = DemoApi();
+    await tester.pumpWidget(app(market(api, 'customer', verified: false)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بيت الشام'));
+    await tester.pumpAndSettle();
+    expect(find.text('شيش طاووق'), findsOneWidget);
+    expect(find.byTooltip('إضافة شيش طاووق'), findsNothing);
+    expect(find.text('حسابي • توثيق الهوية'), findsOneWidget);
+    await tester.tap(find.text('حسابي • توثيق الهوية'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('توثيق الهوية'));
+    expect(find.text('توثيق الهوية'), findsOneWidget);
   });
 
   test('Percent field supports Arabic and refuses invalid values', () {

@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../core/ui.dart';
 import '../core/wassel_data.dart';
+import 'tracking.dart';
 
 class DeliveryPoint {
   const DeliveryPoint(this.coordinates, [this.accuracy = 0]);
@@ -29,6 +30,7 @@ class _LocationPageState extends State<LocationPage> {
   late DeliveryPoint point =
       widget.initial ?? const DeliveryPoint(LatLng(33.5138, 36.2765));
   bool loading = false;
+  late bool selected = widget.initial != null;
 
   Future<void> locate() async {
     setState(() => loading = true);
@@ -52,12 +54,13 @@ class _LocationPageState extends State<LocationPage> {
         ),
       );
       if (!mounted) return;
-      setState(
-        () => point = DeliveryPoint(
+      setState(() {
+        point = DeliveryPoint(
           LatLng(position.latitude, position.longitude),
           position.accuracy,
-        ),
-      );
+        );
+        selected = true;
+      });
       map.move(point.coordinates, 16);
     });
     if (mounted) setState(() => loading = false);
@@ -75,14 +78,13 @@ class _LocationPageState extends State<LocationPage> {
               initialCenter: point.coordinates,
               initialZoom: 14,
               maxZoom: 19,
-              onTap: (_, coordinates) =>
-                  setState(() => point = DeliveryPoint(coordinates)),
+              onTap: (_, coordinates) => setState(() {
+                point = DeliveryPoint(coordinates);
+                selected = true;
+              }),
             ),
             children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'app.supportcaro.wassel',
-              ),
+              wasselTiles(),
               MarkerLayer(
                 markers: [
                   Marker(
@@ -91,13 +93,7 @@ class _LocationPageState extends State<LocationPage> {
                   ),
                 ],
               ),
-              SimpleAttributionLayer.singleLink(
-                text: '© OpenStreetMap',
-                onTap: () => openLink(
-                  context,
-                  Uri.https('www.openstreetmap.org', '/copyright'),
-                ),
-              ),
+              mapAttribution(context),
             ],
           ),
         ),
@@ -115,7 +111,9 @@ class _LocationPageState extends State<LocationPage> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: FilledButton(
-                    onPressed: () => Navigator.pop(context, point),
+                    onPressed: selected
+                        ? () => Navigator.pop(context, point)
+                        : null,
                     child: const Text('تأكيد الموقع'),
                   ),
                 ),

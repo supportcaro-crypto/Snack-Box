@@ -58,6 +58,29 @@ android {
         versionName = flutter.versionName
     }
 
+    flavorDimensions += "audience"
+    productFlavors {
+        create("customer") {
+            dimension = "audience"
+            resValue("string", "wassel_app_name", "Wassel")
+        }
+        create("restaurant") {
+            dimension = "audience"
+            applicationIdSuffix = ".restaurant"
+            resValue("string", "wassel_app_name", "Wassel مطاعم")
+        }
+        create("driver") {
+            dimension = "audience"
+            applicationIdSuffix = ".driver"
+            resValue("string", "wassel_app_name", "Wassel مندوب")
+        }
+        create("admin") {
+            dimension = "audience"
+            applicationIdSuffix = ".admin"
+            resValue("string", "wassel_app_name", "Wassel إدارة")
+        }
+    }
+
     signingConfigs {
         if (signingFile.isFile) {
             create("release") {

@@ -15,27 +15,29 @@ import 'package:latlong2/latlong.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/brand.dart';
+import '../core/config.dart';
 import '../core/ui.dart';
 import '../core/wassel_data.dart';
 import 'account.dart';
 import 'location.dart';
 import 'notifications.dart';
 import 'photos.dart';
+import 'identity.dart';
+import 'tracking.dart';
 
 List<Json> list(dynamic value) => (value as List? ?? []).cast<Json>();
 LatLng coords(Json r) =>
     LatLng((r['lat'] as num).toDouble(), (r['lng'] as num).toDouble());
 
 class Market extends StatefulWidget {
-  const Market(this.api, this.user, {required this.legacy, super.key});
+  const Market(this.api, this.user, {super.key});
   final WasselData api;
   final Entry user;
-  final Widget Function() legacy;
   @override
   State<Market> createState() => _MarketState();
 }
 
-class _MarketState extends State<Market> {
+class _MarketState extends State<Market> with WidgetsBindingObserver {
   String get role => widget.user.value('role');
 
   late final inbox = NotificationCenter(
@@ -53,7 +55,18 @@ class _MarketState extends State<Market> {
   bool busy = false;
   int tab = 0, sequence = 0;
   LatLng? here;
-  Timer? timer;
+  Timer? timer, courierTimer;
+  bool locationInFlight = false;
+  StreamSubscription<Position>? tripLocations;
+  bool startingTripLocations = false;
+  String? locationError;
+  bool foreground = true;
+  Json? deliveryQuote;
+  bool delivery = true;
+  bool get verifiedCustomer =>
+      widget.user.value('identityStatus') == 'approved';
+  bool get courierOnline => widget.user.data['online'] == true;
+  bool get courierActive => widget.user.value('activeOrder').isNotEmpty;
   String? selected;
   Map<String, int> cart = {};
   String key = const Uuid().v4();
@@ -68,6 +81,15 @@ class _MarketState extends State<Market> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (role == 'driver') {
+      courierTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+        syncTripTracking();
+        updateCourierLocation();
+      });
+      syncTripTracking();
+      updateCourierLocation();
+    }
     inbox.start();
     refresh();
     timer = Timer.periodic(const Duration(seconds: 30), (_) {
@@ -77,10 +99,163 @@ class _MarketState extends State<Market> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    courierTimer?.cancel();
+    tripLocations?.cancel();
     timer?.cancel();
     search.dispose();
     inbox.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    foreground = state == AppLifecycleState.resumed;
+    if (foreground && role == 'driver') {
+      syncTripTracking();
+      updateCourierLocation();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant Market oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (role == 'driver' &&
+        oldWidget.user.value('activeOrder') !=
+            widget.user.value('activeOrder')) {
+      syncTripTracking();
+    }
+  }
+
+  Future<void> syncTripTracking() async {
+    if (!courierActive) {
+      await tripLocations?.cancel();
+      tripLocations = null;
+      return;
+    }
+    if (!WasselConfig.android ||
+        !foreground ||
+        tripLocations != null ||
+        startingTripLocations) {
+      return;
+    }
+    startingTripLocations = true;
+    try {
+      await requireLocationPermission(ask: false);
+      if (!mounted || !foreground || !courierActive || tripLocations != null) {
+        return;
+      }
+      tripLocations =
+          Geolocator.getPositionStream(
+            locationSettings: AndroidSettings(
+              accuracy: LocationAccuracy.high,
+              intervalDuration: const Duration(seconds: 15),
+              maxUpdateAge: const Duration(seconds: 10),
+              foregroundNotificationConfig: const ForegroundNotificationConfig(
+                notificationTitle: 'Wassel • طلب توصيل نشط',
+                notificationText: 'يتم تحديث موقعك أثناء التوصيل',
+                enableWakeLock: true,
+              ),
+            ),
+          ).listen(
+            (position) => postCourierPosition(position),
+            onError: (Object error) {
+              tripLocations?.cancel();
+              tripLocations = null;
+              if (mounted) setState(() => locationError = describeError(error));
+            },
+          );
+    } catch (error) {
+      if (mounted) setState(() => locationError = describeError(error));
+    } finally {
+      startingTripLocations = false;
+    }
+  }
+
+  Future<void> postCourierPosition(Position position) async {
+    if (!mounted || (!courierOnline && !courierActive)) return;
+    try {
+      await sendCourierPosition(position);
+    } catch (error) {
+      if (mounted) setState(() => locationError = describeError(error));
+    }
+  }
+
+  Future<void> sendCourierPosition(Position position) async {
+    await widget.api.call('POST', 'market/location', {
+      'lat': position.latitude,
+      'lng': position.longitude,
+    });
+    if (mounted && locationError != null) setState(() => locationError = null);
+  }
+
+  Future<void> requireLocationPermission({required bool ask}) async {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      throw const WasselException('فعّل خدمة الموقع');
+    }
+    var permission = await Geolocator.checkPermission();
+    if (ask && permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission != LocationPermission.always &&
+        permission != LocationPermission.whileInUse) {
+      throw const WasselException('اسمح بالوصول إلى الموقع من إعدادات الجهاز');
+    }
+  }
+
+  Future<void> updateCourierLocation({bool enabling = false}) async {
+    if (locationInFlight ||
+        !foreground ||
+        (!enabling &&
+            (tripLocations != null || (!courierOnline && !courierActive)))) {
+      return;
+    }
+    locationInFlight = true;
+    try {
+      await requireLocationPermission(ask: enabling);
+      final p = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 10),
+        ),
+      );
+      if (!mounted || !foreground) return;
+      if (enabling) {
+        await widget.api.call('PATCH', 'profile/driver', {'online': true});
+      }
+      await sendCourierPosition(p);
+    } catch (error) {
+      if (mounted) setState(() => locationError = describeError(error));
+    } finally {
+      locationInFlight = false;
+    }
+  }
+
+  Future<void> getDeliveryQuote(Json restaurant) async {
+    final point = await Navigator.push<DeliveryPoint>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            LocationPage(initial: here == null ? null : DeliveryPoint(here!)),
+      ),
+    );
+    if (point == null || !mounted) return;
+    setState(() {
+      busy = true;
+      deliveryQuote = null;
+    });
+    await action(context, () async {
+      final result = await widget.api.call('POST', 'market/delivery-quote', {
+        'shop': restaurant['id'],
+        ...point.fields,
+      });
+      if (mounted && selected == restaurant['id']) {
+        setState(
+          () => deliveryQuote = {...result, 'destination': point.fields},
+        );
+      }
+    });
+    if (mounted) setState(() => busy = false);
   }
 
   Future<void> refresh() async {
@@ -354,18 +529,7 @@ class _MarketState extends State<Market> {
                     ),
                   Expanded(
                     child: section == 'حسابي'
-                        ? AccountPage(
-                            widget.api,
-                            widget.user,
-                            openLegacy: role == 'restaurant'
-                                ? null
-                                : () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => widget.legacy(),
-                                    ),
-                                  ),
-                          )
+                        ? AccountPage(widget.api, widget.user)
                         : data == null
                         ? error == null
                               ? const Center(child: CircularProgressIndicator())
@@ -406,6 +570,8 @@ class _MarketState extends State<Market> {
     setState(() {
       selected = r['id'];
       if (cartShop != selected) {
+        deliveryQuote = null;
+        delivery = true;
         cart.clear();
         cartShop = selected;
       }
@@ -434,6 +600,7 @@ class _MarketState extends State<Market> {
     final results = shops.where(
       (s) => [
         s['name'],
+        s['username'],
         s['description'],
         for (final d in list(s['menu'])) d['name'],
       ].join(' ').toLowerCase().contains(query),
@@ -446,7 +613,14 @@ class _MarketState extends State<Market> {
           coords(r).longitude,
         ) /
         1000;
-    if (nearby && here != null) shops.sort((a, b) => km(a).compareTo(km(b)));
+    final positioned = shops.where((s) => s['lat'] is num && s['lng'] is num);
+    if (nearby && here != null) {
+      shops.sort(
+        (a, b) => (a['lat'] is num ? km(a) : double.infinity).compareTo(
+          b['lat'] is num ? km(b) : double.infinity,
+        ),
+      );
+    }
     return page([
       if (!nearby)
         const SizedBox(
@@ -475,17 +649,14 @@ class _MarketState extends State<Market> {
               key: ValueKey(here),
               options: MapOptions(initialCenter: here!, initialZoom: 13),
               children: [
-                TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'app.supportcaro.wassel',
-                ),
+                wasselTiles(),
                 MarkerLayer(
                   markers: [
                     Marker(
                       point: here!,
                       child: const Icon(Icons.my_location, color: Colors.blue),
                     ),
-                    for (final s in shops)
+                    for (final s in positioned)
                       Marker(
                         point: coords(s),
                         width: 48,
@@ -498,13 +669,7 @@ class _MarketState extends State<Market> {
                       ),
                   ],
                 ),
-                SimpleAttributionLayer.singleLink(
-                  text: '© OpenStreetMap',
-                  onTap: () => openLink(
-                    context,
-                    Uri.https('www.openstreetmap.org', '/copyright'),
-                  ),
-                ),
+                mapAttribution(context),
               ],
             ),
           ),
@@ -515,7 +680,7 @@ class _MarketState extends State<Market> {
         onChanged: (_) => setState(() {}),
         decoration: InputDecoration(
           fillColor: Theme.of(context).colorScheme.surface,
-          hintText: 'ابحث عن مطعم أو وجبة',
+          hintText: 'ابحث عن مطعم أو اسم مستخدم أو وجبة',
           prefixIcon: const Padding(
             padding: EdgeInsets.all(14),
             child: LineIcon('search'),
@@ -614,8 +779,11 @@ class _MarketState extends State<Market> {
                               ],
                             ),
                             Text(
-                              nearby && here != null
-                                  ? '${km(s).toStringAsFixed(1)} كم'
+                              nearby &&
+                                      here != null &&
+                                      s['lat'] is num &&
+                                      s['lng'] is num
+                                  ? 'يبعد ${km(s).toStringAsFixed(1)} كم تقريبًا'
                                   : 'الأصناف • ${list(s["menu"]).length}',
                               style: const TextStyle(fontSize: 12),
                             ),
@@ -642,8 +810,8 @@ class _MarketState extends State<Market> {
       0,
       (sum, d) => sum + (d['price'] as int) * (cart[d['id']] ?? 0),
     );
-    final fee = data!['fee'] as int;
-    final restaurantFee = (data!['restaurantFee'] as int?) ?? 0;
+    final quote = deliveryQuote;
+    final fee = delivery ? (quote?['fee'] as int?) : 0;
     return page([
       Align(
         alignment: AlignmentDirectional.centerStart,
@@ -679,6 +847,12 @@ class _MarketState extends State<Market> {
             ],
           ),
         ),
+      if (r['username'] case final String handle)
+        Text('@$handle', textDirection: TextDirection.ltr),
+      if (!verifiedCustomer && dishes.isNotEmpty)
+        panel('lock', 'وثّق هويتك للشراء', [
+          button('حسابي • توثيق الهوية', () => switchTab(tabs.length - 1)),
+        ]),
       if (dishes.isEmpty)
         const Empty('لا توجد أطباق حاليًا', icon: Icons.restaurant_menu),
       for (final d in dishes)
@@ -721,73 +895,124 @@ class _MarketState extends State<Market> {
                     ),
                   ],
                 ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 8,
-                  children: [
-                    for (final step in [1, 0, -1])
-                      if (step == 0)
-                        SizedBox(
-                          width: 23,
-                          child: Text(
-                            '${cart[d["id"]] ?? 0}',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
+                if (!verifiedCustomer)
+                  const Icon(Icons.lock_outline)
+                else
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 8,
+                    children: [
+                      for (final step in [1, 0, -1])
+                        if (step == 0)
+                          SizedBox(
+                            width: 23,
+                            child: Text(
+                              '${cart[d["id"]] ?? 0}',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          )
+                        else
+                          IconButton.filled(
+                            tooltip: step == 1
+                                ? 'إضافة ${d["name"]}'
+                                : 'إنقاص ${d["name"]}',
+                            style: IconButton.styleFrom(
+                              backgroundColor: step == 1
+                                  ? gold
+                                  : Theme.of(context).scaffoldBackgroundColor,
+                              foregroundColor: step == 1
+                                  ? navy
+                                  : Theme.of(context).colorScheme.onSurface,
+                            ),
+                            onPressed:
+                                busy || (step < 0 && (cart[d['id']] ?? 0) == 0)
+                                ? null
+                                : () => setState(() {
+                                    cart[d['id']] =
+                                        ((cart[d['id']] ?? 0) + step)
+                                            .clamp(0, 99)
+                                            .toInt();
+                                    key = const Uuid().v4();
+                                  }),
+                            icon: LineIcon(
+                              step == 1 ? 'plus' : 'minus',
+                              size: 20,
+                            ),
                           ),
-                        )
-                      else
-                        IconButton.filled(
-                          tooltip: step == 1
-                              ? 'إضافة ${d["name"]}'
-                              : 'إنقاص ${d["name"]}',
-                          style: IconButton.styleFrom(
-                            backgroundColor: step == 1
-                                ? gold
-                                : Theme.of(context).scaffoldBackgroundColor,
-                            foregroundColor: step == 1
-                                ? navy
-                                : Theme.of(context).colorScheme.onSurface,
-                          ),
-                          onPressed:
-                              busy || (step < 0 && (cart[d['id']] ?? 0) == 0)
-                              ? null
-                              : () => setState(() {
-                                  cart[d['id']] = ((cart[d['id']] ?? 0) + step)
-                                      .clamp(0, 99)
-                                      .toInt();
-                                  key = const Uuid().v4();
-                                }),
-                          icon: LineIcon(
-                            step == 1 ? 'plus' : 'minus',
-                            size: 20,
-                          ),
-                        ),
-                  ],
-                ),
+                    ],
+                  ),
               ],
             ),
           ),
         ),
-      if (total > 0)
+      if (total > 0 && verifiedCustomer)
         panel('cart', 'ملخّص الطلب', [
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(
+                value: true,
+                label: Text('مع توصيل'),
+                icon: Icon(Icons.delivery_dining),
+              ),
+              ButtonSegment(
+                value: false,
+                label: Text('استلام من المطعم'),
+                icon: Icon(Icons.storefront),
+              ),
+            ],
+            selected: {delivery},
+            onSelectionChanged: busy
+                ? null
+                : (value) => setState(() {
+                    delivery = value.single;
+                    key = const Uuid().v4();
+                  }),
+          ),
+          if (delivery)
+            button(
+              quote == null
+                  ? 'حدّد عنوانك واحسب الأجرة'
+                  : 'غيّر موقع التوصيل أو حدّث الأجرة',
+              () => getDeliveryQuote(r),
+            ),
+          if (delivery && quote != null) ...[
+            RoadMap(
+              key: ValueKey(quote['quoteId']),
+              origin: coords(r),
+              destination: mapPoint(quote['destination']),
+              path: quote['route'] as List,
+            ),
+            metric(
+              'المسافة عبر الطرق',
+              '${(quote["meters"] / 1000).toStringAsFixed(2)} كم',
+            ),
+          ],
           metric('الوجبات', syp(total)),
-          metric('التوصيل', syp(fee)),
-          const Divider(height: 1),
-          metric('المجموع', syp(total + fee)),
+          if (fee != null) ...[
+            metric('التوصيل', syp(fee)),
+            metric('المجموع', syp(total + fee)),
+          ],
           metric('رصيدك', syp(data!['balance'])),
           if (r['open'] != true)
             const Text('المطعم مغلق حاليًا')
-          else if (fee + restaurantFee == 0)
-            const Text('بانتظار تحديد أجرة التوصيل')
           else if (widget.user.value('phone').isEmpty)
             OutlinedButton(
               onPressed: () => switchTab(tabs.length - 1),
               child: const Text('أضف رقم هاتفك من حسابي'),
             )
-          else
+          else if (fee != null)
             InlineForm(
-              fields: const [
-                Field('address', 'عنوان التوصيل بالتفصيل', 'pin', limit: 240),
+              fields: [
+                if (delivery)
+                  const Field(
+                    'address',
+                    'عنوان التوصيل بالتفصيل',
+                    'pin',
+                    limit: 240,
+                  ),
               ],
               busy: busy,
               label: 'الدفع من المحفظة',
@@ -801,6 +1026,8 @@ class _MarketState extends State<Market> {
                     'key': key,
                     ...form,
                     'shop': r['id'],
+                    'type': delivery ? 'delivery' : 'pickup',
+                    if (delivery) 'quoteId': quote?['quoteId'],
                     'subtotal': total,
                     'fee': fee,
                     'items': [
@@ -811,6 +1038,7 @@ class _MarketState extends State<Market> {
                   },
                   done: () {
                     cart.clear();
+                    deliveryQuote = null;
                     selected = null;
                     tab = 2;
                   },
@@ -1031,10 +1259,22 @@ class _MarketState extends State<Market> {
           child: SwitchListTile(
             secondary: const LineIcon('bike'),
             title: const Text('متاح للتوصيل'),
-            value: widget.user.enabled('online'),
-            onChanged: (v) => action(context, () async {
-              await widget.api.call('PATCH', 'profile/driver', {'online': v});
-            }),
+            subtitle: Text(
+              locationError ??
+                  'يشارك التطبيق موقعك عندما تكون متاحًا وأثناء الطلب النشط',
+            ),
+            value: courierOnline,
+            onChanged: (v) async {
+              if (v) {
+                await updateCourierLocation(enabling: true);
+              } else {
+                await action(context, () async {
+                  await widget.api.call('PATCH', 'profile/driver', {
+                    'online': false,
+                  });
+                });
+              }
+            },
           ),
         ),
       if (all.isEmpty) ...[
@@ -1057,7 +1297,7 @@ class _MarketState extends State<Market> {
           ),
         ),
         if (role == 'customer') button('تصفّح المطاعم', () => switchTab(0)),
-        if (role == 'driver' && !widget.user.enabled('online'))
+        if (role == 'driver' && !courierOnline)
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text(
@@ -1109,7 +1349,22 @@ class _MarketState extends State<Market> {
                 metric('صافي المطعم', syp(o['restaurantNet'] ?? o['subtotal'])),
               ],
               const Divider(height: 1),
-              if (role != 'driver') metric('المندوب', o['driverName'] ?? ''),
+              if (o['type'] == 'pickup')
+                const Text('استلام من المطعم')
+              else if (role != 'driver')
+                metric('المندوب', o['driverName'] ?? ''),
+              if (role == 'customer' &&
+                  o['state'] == 'picked' &&
+                  o['destination'] != null)
+                button(
+                  'تتبّع المندوب على الخريطة',
+                  () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => TrackingPage(widget.api, o),
+                    ),
+                  ),
+                ),
               Row(
                 spacing: 10,
                 children: [
@@ -1122,20 +1377,26 @@ class _MarketState extends State<Market> {
                 TextButton(
                   onPressed: () => openLink(
                     context,
-                    Uri.https('www.google.com', '/maps/search/', {
-                      'api': '1',
-                      'query': '${o["lat"]},${o["lng"]}',
+                    Uri.https('www.openstreetmap.org', '/', {
+                      'mlat':
+                          '${(o['state'] == 'picked' ? ((o['destination'] as Json?)?['lat']) : null) ?? o['lat']}',
+                      'mlon':
+                          '${(o['state'] == 'picked' ? ((o['destination'] as Json?)?['lng']) : null) ?? o['lng']}',
                     }),
                   ),
-                  child: const Text('موقع المطعم'),
+                  child: Text(
+                    o['state'] == 'picked' ? 'موقع التسليم' : 'موقع المطعم',
+                  ),
                 ),
-              if ((role == 'restaurant' && o['state'] == 'new') ||
+              if ((role == 'restaurant' &&
+                      (o['state'] == 'new' ||
+                          (o['state'] == 'ready' && o['type'] == 'pickup'))) ||
                   (role == 'driver' &&
                       ['ready', 'picked'].contains(o['state'])))
                 button(
                   o['state'] == 'new'
                       ? 'جاهز للاستلام'
-                      : o['state'] == 'ready'
+                      : o['state'] == 'ready' && o['type'] != 'pickup'
                       ? 'استلمت الطلب'
                       : 'تم التسليم',
                   () => send('advance', {'id': o['id'], 'state': o['state']}),
@@ -1272,7 +1533,7 @@ class _MarketState extends State<Market> {
               : 'بانتظار التحقق من الهوية والباركود',
         ),
         if (exists) codeCard(destination),
-        if (role == 'restaurant')
+        if (role == 'restaurant' || role == 'driver')
           codeEditor('payout-profile', address: destination['address'] ?? ''),
         if (role == 'admin' && exists)
           OutlinedButton(
@@ -1281,7 +1542,7 @@ class _MarketState extends State<Market> {
                 : () async {
                     if (await confirm(
                       context,
-                      verified ? 'إلغاء اعتماد بيانات هذا المطعم؟' : 'هل تحققت من هوية صاحب المطعم وطابقت اسمه ورقمه والباركود؟',
+                      verified ? 'إلغاء اعتماد بيانات هذا الحساب؟' : 'هل تحققت من هوية صاحب الحساب وطابقت اسمه ورقمه والباركود؟',
                     )) {
                       await send(
                         'payout-review',
@@ -1316,7 +1577,7 @@ class _MarketState extends State<Market> {
             submit: (form) async {
               if (await confirm(
                 context,
-                'تسجيل حوالة ${syp(form["amount"])} وخصمها من مستحقات المطعم؟',
+                'تسجيل حوالة ${syp(form["amount"])} وخصمها من مستحقات صاحب الحساب؟',
               )) {
                 await send(
                   'record-payout',
@@ -1336,8 +1597,8 @@ class _MarketState extends State<Market> {
   Widget admin() {
     final people = list(data!['people']).toList()
       ..sort(
-        (a, b) => (a['request'] == null ? 1 : 0).compareTo(
-          b['request'] == null ? 1 : 0,
+        (a, b) => (a['identityStatus'] == 'pending' ? 0 : 1).compareTo(
+          b['identityStatus'] == 'pending' ? 0 : 1,
         ),
       );
     return page([
@@ -1346,34 +1607,22 @@ class _MarketState extends State<Market> {
         'إجمالي عمولات وصّل',
         icon: 'trend',
       ),
-      panel('bike', 'أجرة التوصيل لكل طلب', [
+      panel('bike', 'أجرة التوصيل لكل كيلومتر', [
+        const Text('يدفع الزبون أجرة المندوب بحسب المسافة عبر الطرق.'),
         InlineForm(
-          key: ValueKey('${data!["fee"]}-${data!["restaurantFee"]}'),
+          key: ValueKey(data!['ratePerKm']),
           fields: [
             Field(
-              'fee',
-              'حصة الزبون بالليرة السورية',
-              'user',
+              'ratePerKm',
+              'ليرة سورية لكل كيلومتر',
+              'wallet',
               kind: InputKind.fee,
-              initial: '${data!["fee"]}',
-            ),
-            Field(
-              'restaurantFee',
-              'حصة المطعم بالليرة السورية',
-              'shop',
-              kind: InputKind.fee,
-              initial: '${data!["restaurantFee"] ?? 0}',
+              initial: '${data!["ratePerKm"] ?? ""}',
             ),
           ],
           busy: busy,
           label: 'حفظ أجرة المندوب',
-          submit: (form) async {
-            if (form['fee'] + form['restaurantFee'] == 0) {
-              message(context, 'يجب أن تكون أجرة المندوب أكبر من صفر');
-              return;
-            }
-            await send('fee', form);
-          },
+          submit: (form) => send('fee', form),
         ),
       ]),
       panel('trend', 'عمولة وصّل', [
@@ -1405,40 +1654,80 @@ class _MarketState extends State<Market> {
       for (final p in people)
         panel(roleIcon[p['role']] ?? 'user', p['name'] ?? 'حساب', [
           Text(roles[p['role']] ?? ''),
-          if (p['role'] == 'restaurant') ...payout(p['id']),
-          if (p['request'] != null) ...[
-            Text('طلب تفعيل ${roles[p["request"]]}'),
-            Row(
-              spacing: 12,
-              children: [
-                for (final yes in [true, false])
-                  Expanded(
-                    child: yes
-                        ? FilledButton(
-                            onPressed: busy
-                                ? null
-                                : () => send('review', {
-                                    'uid': p['id'],
-                                    'accept': true,
-                                  }),
-                            child: const Text('موافقة'),
-                          )
-                        : OutlinedButton(
-                            onPressed: busy
-                                ? null
-                                : () => send('review', {
-                                    'uid': p['id'],
-                                    'accept': false,
-                                  }),
-                            child: const Text('رفض'),
-                          ),
-                  ),
-              ],
+          if (['restaurant', 'driver'].contains(p['role'])) ...payout(p['id']),
+          if (p['identityStatus'] == 'pending') ...[
+            Text(
+              p['request'] == null
+                  ? 'طلب توثيق هوية'
+                  : 'طلب تفعيل ${roles[p["request"]]}',
             ),
+            button('مراجعة الصور والبيانات', () => reviewIdentity(p['id'])),
           ],
         ], key: ValueKey(p['id'])),
     ]);
   }
+
+  Future<void> reviewIdentity(String uid) => action(context, () async {
+    final submission = await widget.api.call('GET', 'market/identity/$uid');
+    if (!mounted) return;
+    final photos = (submission['photos'] as Json).map(
+      (key, value) => MapEntry(key, MemoryImage(base64Decode(value))),
+    );
+    final application = submission['application'] as Json?;
+    final decision = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => Scaffold(
+          appBar: AppBar(title: const Text('مراجعة الهوية')),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (application != null) Text(application['fullName']),
+              if (application?['restaurantName'] != null) ...[
+                Text(
+                  '${application!["restaurantName"]} • @${application["username"]}',
+                ),
+                const Text('وافق صاحب المطعم على عمولة وصّل'),
+              ],
+              for (final entry in photos.entries) ...[
+                Text(
+                  identityLabels[entry.key] ??
+                      workplaceLabel(submission['role']),
+                ),
+                InteractiveViewer(
+                  child: Image(image: entry.value, fit: BoxFit.contain),
+                ),
+                const SizedBox(height: 12),
+              ],
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('اعتماد'),
+              ),
+              OutlinedButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('رفض'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    for (final image in photos.values) {
+      await image.evict();
+    }
+    if (decision != null &&
+        mounted &&
+        await confirm(
+          context,
+          decision ? 'تأكيد اعتماد الطلب؟' : 'تأكيد رفض الطلب؟',
+        )) {
+      await send('review', {
+        'uid': uid,
+        'revision': submission['revision'],
+        'accept': decision,
+      });
+    }
+  });
 
   String when(DateTime date) {
     final local = MaterialLocalizations.of(context);
@@ -1451,11 +1740,15 @@ class _MarketState extends State<Market> {
       'الرصيد المتاح • ${widget.user.value("name")}',
       icon: 'wallet',
     ),
-    if (role == 'restaurant')
-      panel('shop', 'مستحقات المطعم', [
-        const Text(payoutSchedule),
-        ...payout(widget.user.id),
-      ]),
+    if (role == 'restaurant' || role == 'driver')
+      panel(
+        role == 'restaurant' ? 'shop' : 'bike',
+        role == 'restaurant' ? 'مستحقات المطعم' : 'مستحقات التوصيل',
+        [
+          if (role == 'restaurant') const Text(payoutSchedule),
+          ...payout(widget.user.id),
+        ],
+      ),
     if (role == 'customer') ...[
       panel('plus', 'شحن عبر شام كاش', [
         const Text(

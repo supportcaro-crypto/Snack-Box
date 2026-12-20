@@ -4,6 +4,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'photos.dart';
+import 'identity.dart';
+import '../core/app_role.dart';
 
 import '../core/ui.dart';
 import '../core/appearance.dart';
@@ -21,8 +23,7 @@ Future<String?> chooseImage(WasselData api, String kind) async {
 }
 
 class AccountPage extends StatefulWidget {
-  const AccountPage(this.api, this.user, {this.openLegacy, super.key});
-  final VoidCallback? openLegacy;
+  const AccountPage(this.api, this.user, {super.key});
   final WasselData api;
   final Entry user;
   @override
@@ -31,7 +32,7 @@ class AccountPage extends StatefulWidget {
 
 class _AccountPageState extends State<AccountPage> {
   bool busy = false;
-  String requested = 'restaurant';
+  String requested = appRole == 'driver' ? 'driver' : 'restaurant';
 
   Future<void> run(Future<void> Function() work, {String? success}) async {
     if (busy) return;
@@ -115,9 +116,33 @@ class _AccountPageState extends State<AccountPage> {
             onChanged: busy ? null : (dark) => run(() => setDark(dark)),
           ),
         ),
-        if (role == 'customer')
+        if (role == 'customer' && (appRole == null || appRole == 'customer'))
           Card(
-            child: user.value('request').isNotEmpty
+            child: ListTile(
+              leading: const LineIcon('lock'),
+              title: const Text('توثيق الهوية'),
+              subtitle: Text(switch (user.value('identityStatus')) {
+                'approved' => 'الهوية موثقة',
+                'pending' => 'قيد المراجعة',
+                'rejected' => 'لم تتم الموافقة. يمكنك تقديم الصور مجدداً',
+                _ => 'وثّق هويتك لتتمكن من الشراء',
+              }),
+              onTap:
+                  ['approved', 'pending'].contains(user.value('identityStatus'))
+                  ? null
+                  : () => Navigator.push<bool>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => IdentityPage(api, user.value('name')),
+                      ),
+                    ),
+            ),
+          ),
+        if (role == 'customer' && appRole != 'customer')
+          Card(
+            child:
+                user.value('request').isNotEmpty &&
+                    user.value('identityStatus') == 'pending'
                 ? ListTile(
                     leading: const LineIcon('clock'),
                     title: Text(
@@ -130,39 +155,32 @@ class _AccountPageState extends State<AccountPage> {
                     childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      RoleOptions(
-                        requested,
-                        busy
-                            ? null
-                            : (value) => setState(() => requested = value),
-                      ),
+                      if (appRole == null)
+                        RoleOptions(
+                          requested,
+                          busy
+                              ? null
+                              : (value) => setState(() => requested = value),
+                        ),
                       const SizedBox(height: 12),
                       FilledButton(
-                        onPressed: busy
+                        onPressed:
+                            busy || user.value('identityStatus') == 'pending'
                             ? null
-                            : () => run(() async {
-                                await api.call('POST', 'market/request', {
-                                  'role': requested,
-                                });
-                              }, success: 'أرسلنا طلبك للإدارة'),
+                            : () => Navigator.push<bool>(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => IdentityPage(
+                                    api,
+                                    user.value('name'),
+                                    role: requested,
+                                  ),
+                                ),
+                              ),
                         child: const Text('إرسال طلب الاعتماد'),
                       ),
                     ],
                   ),
-          ),
-        if (role == 'driver')
-          Panel(
-            child: SwitchListTile(
-              title: const Text('متاح للتوصيل'),
-              value: user.enabled('online'),
-              onChanged: busy
-                  ? null
-                  : (value) => run(() async {
-                      await api.call('PATCH', 'profile/driver', {
-                        'online': value,
-                      });
-                    }),
-            ),
           ),
         Panel(
           child: Column(
@@ -185,12 +203,6 @@ class _AccountPageState extends State<AccountPage> {
                   ),
                 ),
               ),
-              if (widget.openLegacy != null)
-                ListTile(
-                  leading: const LineIcon('box'),
-                  title: const Text('السجل والخدمات السابقة'),
-                  onTap: widget.openLegacy,
-                ),
               const Divider(),
               ListTile(
                 leading: const LineIcon('power'),

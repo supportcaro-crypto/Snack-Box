@@ -10,28 +10,18 @@
 - [Snack-Box-Server](https://github.com/supportcaro-crypto/Snack-Box-Server)
   يحتوي الـ API وقواعد Firebase وتعليمات Render.
 
-## الواجهة في 2.1.0
+## تشغيل السوق 2.2
 
-- يظهر اختيار نوع الحساب عند التسجيل فقط. عند الدخول تُفتح واجهة الدور المسجل في ملف المستخدم. يبقى الحساب زبونًا حتى تفعيل طلب المطعم أو المندوب، ويمكن متابعة الطلب أو تقديمه من «حسابي».
-- يغيّر مفتاح «الوضع الداكن» في «حسابي» مظهر التطبيق ويحفظه على الجهاز. يأتي خط Cairo والأيقونات ضمن الحزمة.
-- شحن المحفظة وفواتيره للزبون فقط في الواجهة. تستمر الإدارة بضبط حساب استقبال الدفعات وتسوية مستحقات المطاعم.
-- أدخل العنوان أو المبلغ أو معلومات المطعم في الصفحة نفسها. راجع مبلغ الخصم في نافذة التأكيد قبل إتمام الشراء.
-
-يمكن إضافة صورة شخصية من «حسابي». صورة المطعم العامة مستقلة عن صورة الحساب. يختار المطعم الصور من المعرض عند تعديل بياناته أو إضافة طبق أو تعديله، ثم يحفظ النموذج بعد المعاينة. تدعم الخدمة JPEG وPNG وWebP بحد 2 ميغابايت بعد التصغير.
-
-## تشغيل السوق
-
-- يختار الزبون «مطعم» أو «مندوب توصيل» لإرسال طلب اعتماد. يراجع أحد المديرين الطلب من «الحسابات» ويحدّد أجرة التوصيل بالليرة السورية.
-- يحدّد المطعم موقعه ويضيف الأطباق والأسعار ثم يفعّل استقبال الطلبات. يفعّل المندوب «متاح للتوصيل».
-- تعرض «قريبة» المسافات المباشرة من موقع الجهاز. يختار الزبون مطعماً ويضيف الأطباق ويكتب عنوان التسليم ويؤكّد الخصم. يجب حفظ رقم هاتف من «حسابي».
-- عند الشراء يختار الخادم مندوباً متاحاً ويحوّل كامل أجرة التوصيل لمحفظته وثمن الوجبات لمحفظة المطعم. يحدّد المطعم جاهزية الطلب ويؤكّد المندوب الاستلام والتسليم.
-- للشحن أنشئ فاتورة في «المحفظة»، وانسخ العنوان وحوّل المبلغ المطابق ثم أدخل رقم الحوالة. يجب إعداد مفاتيح شام كاش على الخادم فقط. لا توجد عمليات سحب أو استرجاع آلية.
-- الأصناف والطلبات السابقة منفصلة عن السوق الجديد. لا تنتقل ملكية أصناف المتجر القديم إلى أي حساب تلقائياً.
+- يتصفح الزبون المطاعم والأطباق. لتفعيل الشراء يفتح «حسابي ← توثيق الهوية» ويرفع الوجه الأمامي للهوية وصورة لوجهه وهو يحملها. تراجع الإدارة الصور داخل التطبيق.
+- يسجّل المطعم أو المندوب من نسخته. يرفع المتقدم صور الهوية وصورة المطعم أو الدراجة. يختار المطعم اسم مستخدم يستطيع الزبائن البحث عنه ويوافق على العمولة. بعد الاعتماد، يحدّد المطعم موقعه ويضيف الأطباق ويفتح استقبال الطلبات.
+- يحدد المشرف سعر الكيلومتر. يستطيع الزبون الاستلام من المطعم أو تحديد عنوانه على الخريطة. يحسب الخادم المسافة الفعلية عبر الطرق ويبحث عن مندوب متاح ضمن 10 كم من موقع التسليم.
+- عند استلام المندوب للطلب تظهر خريطة التتبّع للزبون. يشارك تطبيق المندوب موقعه أثناء طلب Android النشط عبر خدمة موقع بإشعار ظاهر. يستمر التتبّع ما دامت الخدمة قيد التشغيل والجهاز متصلًا. في iOS يتحدّث الموقع عندما يكون التطبيق مفتوحًا.
+- يضبط المطعم والمندوب رقم حساب شام كاش وصورة الباركود في «المحفظة». بعد تنفيذ الحوالة، يسجّل المشرف المبلغ والمرجع ليخصم النظام المستحقات من محفظة صاحب الحساب.
 
 ## إعداد النسخة المتصلة
 
-1. في مشروع Firebase، سجّل تطبيق Android وتطبيق iOS
-   بالمعرّف `app.supportcaro.wassel`. استخدم مشروعًا اختباريًا مستقلًا أثناء التحقق.
+1. في مشروع Firebase، سجّل كل نسخة Android في مشروع Firebase نفسه انطلاقًا من الجدول أدناه. سجّل iOS بالمعرّف
+   `app.supportcaro.wassel`. استخدم مشروعًا اختباريًا مستقلًا أثناء التحقق.
 2. فعّل Email/Password في Authentication وفعّل Cloud Firestore. تكفي خطة Spark للحسابات والبيانات.
    راجع القواعد وطريقة النشر في مستودع السيرفر قبل استبدال قواعد المشروع الفعلي.
 3. انشر السيرفر على Render. خذ عنوان HTTPS الأساسي للخدمة من لوحة Render.
@@ -45,13 +35,13 @@
    وتوقيع Apple للتثبيت على جهاز.
 
 ```sh
-flutter run --dart-define-from-file=firebase.android.json
-flutter build apk --debug --dart-define-from-file=firebase.android.json
+flutter run --flavor customer --dart-define-from-file=firebase.android.json
+flutter build apk --debug --flavor customer --dart-define-from-file=firebase.android.json
 flutter build ios --dart-define-from-file=firebase.ios.json
 ```
 
 للتوزيع العام على Android اضبط توقيع الإصدار ثم استخدم
-`flutter build appbundle --release --dart-define-from-file=firebase.android.json`.
+`flutter build appbundle --release --flavor customer --dart-define-from-file=firebase.android.json`.
 يمكن توزيع نسخ الاختبار على المختبِرين عبر Firebase App Distribution بعد تسجيلها.
 يستضيف Render الـ API ويستضيف Firebase الحسابات والبيانات. يستقبل السيرفر ملفات الصور ويحفظها في ImgBB عند إعداد `IMAGE_STORAGE`.
 
@@ -66,7 +56,7 @@ flutter build ios --dart-define-from-file=firebase.ios.json
    `apk-builder`. هذا معرّف عميل ويب، وتُمرّره الحزمة إلى Google Sign-In.
 4. وقّع الـ APK بالشهادة المسجّلة. لبناء نسخة محلية موقّعة، استخدم
    `android/key.properties` بالقيم `storeFile` و`storePassword` و`keyAlias`
-   و`keyPassword`، ثم شغّل `flutter build apk --release --dart-define-from-file=firebase.android.json`.
+   و`keyPassword`، ثم شغّل `flutter build apk --release --flavor customer --dart-define-from-file=firebase.android.json`.
    احتفظ بملف المفتاح وكلمات المرور خارج GitHub.
 
 يدعم إصدار Android الأجهزة بمعمارية `arm64-v8a` من Android 8.0 (API 26).
@@ -85,10 +75,15 @@ flutter test
 
 ## APK عبر apk-builder
 
-ملف `notebooks/build-wassel-android.ipynb` يبني Flutter من نسخة المشروع التي
-يجهّزها مستودع [apk-builder](https://github.com/supportcaro-crypto/apk-builder).
-بعد نجاح مسار **Build Wassel APK from notebook** يظهر ملف
-**Wassel-Android-APK** في قسم Artifacts في GitHub Actions.
+يشغّل [apk-builder](https://github.com/supportcaro-crypto/apk-builder) دفتر المشروع لكل نسخة. يستخدم كل ملف APK معرف حزمة مستقلًا ويجب تزويده بمعرّف تسجيل Android الصحيح من Firebase.
 
-اضبط القيم المطلوبة من `firebase.example.json` في مستودع `apk-builder` حتى
-يُبنى التطبيق متصلًا بـ Firebase وRender. تبقى بيانات اعتماد السيرفر في Render.
+| النسخة | Android application ID | متغير Firebase في apk-builder |
+| --- | --- | --- |
+| الزبون `customer` | `app.supportcaro.wassel` | `FIREBASE_APP_ID` |
+| المطعم `restaurant` | `app.supportcaro.wassel.restaurant` | `FIREBASE_RESTAURANT_APP_ID` |
+| المندوب `driver` | `app.supportcaro.wassel.driver` | `FIREBASE_DRIVER_APP_ID` |
+| الإدارة `admin` | `app.supportcaro.wassel.admin` | `FIREBASE_ADMIN_APP_ID` |
+
+اضبط بصمات توقيع Android في Firebase لكل نسخة تستخدم Google، بما فيها تطبيق الإدارة. بعد نجاح البناء تظهر ملفات APK ضمن Artifacts في GitHub Actions. وقّع كل حزمة توزيع بالشهادة المناسبة قبل التثبيت أو النشر.
+
+تستخدم الخرائط بيانات OpenStreetMap. يمكن تغيير مزوّد صور الخريطة بإعداد `WASSEL_TILE_URL` و`WASSEL_TILE_ATTRIBUTION` في البناء مع إبقاء الإسناد لمصدر البيانات. عند الإطلاق العام، اختر مزوّد بلاطات ومسارات يناسب حجم الاستخدام وسياسات التحميل.
