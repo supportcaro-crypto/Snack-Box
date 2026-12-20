@@ -15,14 +15,14 @@ class _WelcomePageState extends State<WelcomePage> {
   static const slides = [
     (
       image: menuPhoto,
-      icon: Icons.restaurant_menu_rounded,
+      icon: Icons.storefront_rounded,
       headline: 'شو عبالك اليوم؟',
-      description: 'تصفّح الوجبات، اختار اللي بتحبّه، واطلب من جوّالك.',
+      description: 'تصفّح المتاجر والمنتجات والخدمات واطلب من جوّالك.',
     ),
     (
       image: deliveryPhoto,
       icon: Icons.delivery_dining_rounded,
-      headline: 'من المطبخ لبابك',
+      headline: 'من المتجر لبابك',
       description: 'اكتب عنوانك وتابع حالة طلبك. وصّل بيخبرك لما يصير بالطريق.',
     ),
   ];

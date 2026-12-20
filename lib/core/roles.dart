@@ -4,7 +4,7 @@ import 'icons.dart';
 
 const roles = {
   'customer': 'زبون',
-  'restaurant': 'مطعم',
+  'restaurant': 'متجر',
   'driver': 'مندوب توصيل',
   'admin': 'الإدارة',
 };

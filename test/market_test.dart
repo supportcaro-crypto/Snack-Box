@@ -21,6 +21,11 @@ class DemoApi extends Fake implements WasselData {
       'fee': 2000,
       'restaurantFee': 1000,
       'commissionBps': 350,
+      'categories': [
+        {'id': 'food', 'name': 'مطاعم وأطعمة'},
+        {'id': 'groceries', 'name': 'بقالة وسوبرماركت'},
+        {'id': 'electrical', 'name': 'قطع ومستلزمات كهربائية'},
+      ],
       'shops': [
         {
           'id': 'one',
@@ -36,8 +41,9 @@ class DemoApi extends Fake implements WasselData {
         },
         {
           'id': 'two',
-          'name': 'فرن الحارة',
-          'description': 'مناقيش وفطائر طازجة',
+          'name': 'بقالة الحارة',
+          'description': 'مواد غذائية',
+          'category': 'groceries',
           'open': true,
           'menu': [],
         },
@@ -143,7 +149,7 @@ void main() {
     await tester.tap(find.text('إنشاء حساب جديد'));
     await tester.pumpAndSettle();
     expect(find.text('الاسم الكامل'), findsOneWidget);
-    expect(find.text('مطعم'), appRole == null ? findsOneWidget : findsNothing);
+    expect(find.text('متجر'), appRole == null ? findsOneWidget : findsNothing);
     expect(
       find.text('مندوب توصيل'),
       appRole == null ? findsOneWidget : findsNothing,
@@ -161,9 +167,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('إضافة فتّوش'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('استلام من المطعم'));
+    await tester.ensureVisible(find.text('استلام من المتجر'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('استلام من المطعم'));
+    await tester.tap(find.text('استلام من المتجر'));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
     await tester.ensureVisible(find.text('الدفع من المحفظة'));
@@ -194,6 +200,21 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('توثيق الهوية'));
     expect(find.text('توثيق الهوية'), findsOneWidget);
+  });
+
+  testWidgets('Customers can browse groceries independently of restaurants', (
+    tester,
+  ) async {
+    size(tester);
+    await tester.pumpWidget(app(market(DemoApi(), 'customer')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بقالة وسوبرماركت'));
+    await tester.pumpAndSettle();
+    expect(find.text('بقالة الحارة'), findsOneWidget);
+    expect(find.text('بيت الشام'), findsNothing);
+    await tester.tap(find.text('كل الخدمات'));
+    await tester.pumpAndSettle();
+    expect(find.text('بيت الشام'), findsOneWidget);
   });
 
   test('Percent field supports Arabic and refuses invalid values', () {

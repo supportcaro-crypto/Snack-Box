@@ -67,12 +67,15 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
       widget.user.value('identityStatus') == 'approved';
   bool get courierOnline => widget.user.data['online'] == true;
   bool get courierActive => widget.user.value('activeOrder').isNotEmpty;
-  String? selected;
+  String? selected, merchantCategory;
+  String categoryFilter = '';
+  List<Json> get categories => list(data?['categories']);
+
   Map<String, int> cart = {};
   String key = const Uuid().v4();
   List<(String, String)> get tabs => [
     if (role == 'customer') ...[('menu', 'الرئيسية'), ('pin', 'قريبة')],
-    if (role == 'restaurant') ('shop', 'مطعمي'),
+    if (role == 'restaurant') ('shop', 'متجري'),
     if (role == 'admin') ('list', 'الحسابات'),
     ('receipt', 'الطلبات'),
     ('wallet', 'المحفظة'),
@@ -538,7 +541,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
                             'الحسابات' => admin(),
                             'الطلبات' => orders(),
                             'المحفظة' => wallet(),
-                            'مطعمي' => merchant(),
+                            'متجري' => merchant(),
                             _ => discover(section == 'قريبة'),
                           },
                   ),
@@ -564,7 +567,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
   });
   void choose(Json r) {
     if (r['open'] != true) {
-      message(context, 'المطعم مغلق حاليًا');
+      message(context, 'المتجر مغلق حاليًا');
       return;
     }
     setState(() {
@@ -580,6 +583,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
   }
 
   String cuisine(Json shop) {
+    if ((shop['category'] ?? 'food') != 'food') return 'shop';
     final words = '${shop["name"]} ${shop["description"]}'.toLowerCase();
     for (final entry in const {
       'grill': ['مشاوي', 'كباب', 'فحم', 'grill'],
@@ -596,15 +600,24 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
     final shops = list(data!['shops']).toList();
     final r = shops.where((e) => e['id'] == selected).firstOrNull;
     if (r != null) return menu(r);
-    final query = search.text.trim().toLowerCase();
-    final results = shops.where(
-      (s) => [
-        s['name'],
-        s['username'],
-        s['description'],
-        for (final d in list(s['menu'])) d['name'],
-      ].join(' ').toLowerCase().contains(query),
+    final query = search.text.trim().toLowerCase().replaceFirst(
+      RegExp(r'^@'),
+      '',
     );
+    final categoryNames = {
+      for (final category in categories) category['id']: category['name'],
+    };
+    final results = shops.where((s) {
+      final category = s['category'] ?? 'food';
+      return (categoryFilter.isEmpty || categoryFilter == category) &&
+          [
+            s['name'],
+            s['username'],
+            s['description'],
+            categoryNames[category],
+            for (final item in list(s['menu'])) item['name'],
+          ].join(' ').toLowerCase().contains(query);
+    });
     double km(Json r) =>
         Geolocator.distanceBetween(
           here!.latitude,
@@ -613,7 +626,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
           coords(r).longitude,
         ) /
         1000;
-    final positioned = shops.where((s) => s['lat'] is num && s['lng'] is num);
+    final positioned = results.where((s) => s['lat'] is num && s['lng'] is num);
     if (nearby && here != null) {
       shops.sort(
         (a, b) => (a['lat'] is num ? km(a) : double.infinity).compareTo(
@@ -622,24 +635,6 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
       );
     }
     return page([
-      if (!nearby)
-        const SizedBox(
-          height: 155,
-          child: BrandPhoto(
-            asset: menuPhoto,
-            child: Padding(
-              padding: EdgeInsets.all(20),
-              child: Text(
-                'شو مشتهي اليوم؟',
-                style: TextStyle(
-                  color: brandCream,
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ),
-        ),
       if (nearby) ...[
         button('تحديد موقعي', locate),
         if (here != null)
@@ -664,7 +659,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
                         child: IconButton.filled(
                           tooltip: s['name'],
                           onPressed: () => choose(s),
-                          icon: const Icon(Icons.restaurant),
+                          icon: const Icon(Icons.storefront),
                         ),
                       ),
                   ],
@@ -680,7 +675,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
         onChanged: (_) => setState(() {}),
         decoration: InputDecoration(
           fillColor: Theme.of(context).colorScheme.surface,
-          hintText: 'ابحث عن مطعم أو اسم مستخدم أو وجبة',
+          hintText: 'ابحث عن متجر أو منتج أو خدمة',
           prefixIcon: const Padding(
             padding: EdgeInsets.all(14),
             child: LineIcon('search'),
@@ -694,13 +689,37 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
                 ),
         ),
       ),
+      if (categories.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final category in [
+              {'id': '', 'name': 'كل الخدمات'},
+              ...categories,
+            ])
+              ChoiceChip(
+                label: Text(category['name']),
+                selected: categoryFilter == category['id'],
+                onSelected: (_) =>
+                    setState(() => categoryFilter = category['id']),
+              ),
+          ],
+        ),
+      ],
       const SizedBox(height: 20),
-      heading('shop', nearby ? 'مطاعم قريبة منك' : 'المطاعم'),
+      heading('shop', nearby ? 'متاجر قريبة منك' : 'المتاجر والخدمات'),
       const SizedBox(height: 5),
       if (shops.isEmpty)
-        const Empty('لا توجد مطاعم بعد', icon: Icons.storefront_rounded)
+        const Empty('لا توجد متاجر بعد', icon: Icons.storefront_rounded)
       else if (results.isEmpty)
-        const Empty('ما لقينا نتائج، جرّب اسمًا آخر', icon: Icons.search),
+        Empty(
+          query.isEmpty
+              ? 'لا توجد متاجر في هالقسم حاليًا'
+              : 'ما لقينا نتائج، جرّب اسمًا آخر',
+          icon: Icons.search,
+        ),
       for (final s in results)
         Card(
           clipBehavior: Clip.antiAlias,
@@ -818,7 +837,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
         child: TextButton.icon(
           onPressed: () => setState(() => selected = null),
           icon: const Icon(Icons.arrow_back),
-          label: const Text('كل المطاعم'),
+          label: const Text('كل المتاجر'),
         ),
       ),
       if ((r['photo'] ?? '').isEmpty)
@@ -854,7 +873,10 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
           button('حسابي • توثيق الهوية', () => switchTab(tabs.length - 1)),
         ]),
       if (dishes.isEmpty)
-        const Empty('لا توجد أطباق حاليًا', icon: Icons.restaurant_menu),
+        const Empty(
+          'لا توجد منتجات أو خدمات حاليًا',
+          icon: Icons.restaurant_menu,
+        ),
       for (final d in dishes)
         Card(
           child: Padding(
@@ -959,7 +981,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
               ),
               ButtonSegment(
                 value: false,
-                label: Text('استلام من المطعم'),
+                label: Text('استلام من المتجر'),
                 icon: Icon(Icons.storefront),
               ),
             ],
@@ -990,14 +1012,14 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
               '${(quote["meters"] / 1000).toStringAsFixed(2)} كم',
             ),
           ],
-          metric('الوجبات', syp(total)),
+          metric('المنتجات والخدمات', syp(total)),
           if (fee != null) ...[
             metric('التوصيل', syp(fee)),
             metric('المجموع', syp(total + fee)),
           ],
           metric('رصيدك', syp(data!['balance'])),
           if (r['open'] != true)
-            const Text('المطعم مغلق حاليًا')
+            const Text('المتجر مغلق حاليًا')
           else if (widget.user.value('phone').isEmpty)
             OutlinedButton(
               onPressed: () => switchTab(tabs.length - 1),
@@ -1060,12 +1082,12 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
     final dishes = list(shop?['menu']);
     Widget dishForm([Json? dish]) => InlineForm(
       key: ValueKey(dish?['id'] ?? 'new-$dishRevision'),
-      photoLabel: 'صورة الطبق',
+      photoLabel: 'صورة المنتج أو الخدمة',
       photoUrl: dish?['photo'],
       fields: [
         Field(
           'name',
-          'اسم الطبق',
+          'اسم المنتج أو الخدمة',
           'menu',
           initial: dish?['name'] ?? '',
           limit: 80,
@@ -1079,7 +1101,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
         ),
       ],
       busy: busy,
-      label: dish == null ? 'إضافة الطبق' : 'حفظ التعديلات',
+      label: dish == null ? 'إضافة منتج أو خدمة' : 'حفظ التعديلات',
       submit: (form) => send(
         'dish',
         {'id': dish?['id'], ...form},
@@ -1091,19 +1113,19 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
     );
     final details = InlineForm(
       key: ValueKey((shop?['photo'], shop?['username'])),
-      photoLabel: 'صورة المطعم',
+      photoLabel: 'صورة المتجر',
       photoUrl: shop?['photo'],
       fields: [
         Field(
           'name',
-          'اسم المطعم',
+          'اسم المتجر',
           'shop',
           initial: shop?['name'] ?? '',
           limit: 70,
         ),
         Field(
           'description',
-          'وصف المطبخ',
+          'وصف المتجر',
           'note',
           initial: shop?['description'] ?? '',
           kind: InputKind.optional,
@@ -1112,51 +1134,76 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
         if ((shop?['username'] ?? '').isEmpty)
           const Field(
             'username',
-            'اسم مستخدم المطعم بالإنجليزية',
+            'اسم مستخدم المتجر بالإنجليزية',
             'user',
             limit: 20,
           ),
       ],
-      extra: OutlinedButton.icon(
-        icon: const LineIcon('pin'),
-        label: Text(
-          point != null
-              ? 'تم تحديد الموقع • تعديل'
-              : savedLocation != null
-              ? 'تعديل الموقع'
-              : 'تحديد الموقع على الخريطة',
-        ),
-        onPressed: busy
-            ? null
-            : () async {
-                final result = await Navigator.push<DeliveryPoint>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        LocationPage(initial: point ?? savedLocation),
+      extra: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          if (categories.isNotEmpty)
+            DropdownButtonFormField<String>(
+              initialValue: merchantCategory ?? shop?['category'] ?? 'food',
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'قسم المتجر'),
+              items: [
+                for (final category in categories)
+                  DropdownMenuItem<String>(
+                    value: category['id'],
+                    child: Text(category['name']),
                   ),
-                );
-                if (mounted && result != null) setState(() => point = result);
-              },
+              ],
+              onChanged: busy
+                  ? null
+                  : (value) => setState(() => merchantCategory = value),
+            ),
+          OutlinedButton.icon(
+            icon: const LineIcon('pin'),
+            label: Text(
+              point != null
+                  ? 'تم تحديد الموقع • تعديل'
+                  : savedLocation != null
+                  ? 'تعديل الموقع'
+                  : 'تحديد الموقع على الخريطة',
+            ),
+            onPressed: busy
+                ? null
+                : () async {
+                    final result = await Navigator.push<DeliveryPoint>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            LocationPage(initial: point ?? savedLocation),
+                      ),
+                    );
+                    if (mounted && result != null) {
+                      setState(() => point = result);
+                    }
+                  },
+          ),
+        ],
       ),
       busy: busy,
-      label: 'حفظ بيانات المطعم',
+      label: 'حفظ بيانات المتجر',
       submit: (form) async {
         final location = point ?? savedLocation;
         if (location == null) {
-          message(context, 'حدّد موقع المطعم على الخريطة');
+          message(context, 'حدّد موقع المتجر على الخريطة');
           return;
         }
         await send('shop', {
           ...form,
           ...location.fields,
+          'category': merchantCategory ?? shop?['category'] ?? 'food',
           'open': shop?['open'] ?? false,
         });
       },
     );
     return page([
       if (shop == null)
-        panel('shop', 'جهّز مطعمك', [details])
+        panel('shop', 'جهّز متجرك', [details])
       else ...[
         panel('shop', shop['name'], [
           if ((shop['photo'] ?? '').isNotEmpty)
@@ -1181,15 +1228,18 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
             tilePadding: EdgeInsets.zero,
             childrenPadding: const EdgeInsets.symmetric(vertical: 14),
             leading: const LineIcon('edit'),
-            title: const Text('بيانات المطعم وصورته وموقعه'),
+            title: const Text('بيانات المتجر وصورته وموقعه'),
             children: [details],
           ),
         ]),
-        panel('plus', 'طبق جديد', [dishForm()]),
+        panel('plus', 'منتج أو خدمة جديدة', [dishForm()]),
         const SizedBox(height: 8),
-        heading('menu', 'قائمة الطعام • ${dishes.length}'),
+        heading('menu', 'المنتجات والخدمات • ${dishes.length}'),
         if (dishes.isEmpty)
-          const Empty('أضف أول طبق ليظهر هنا', icon: Icons.restaurant_menu),
+          const Empty(
+            'أضف أول منتج أو خدمة ليظهر هنا',
+            icon: Icons.restaurant_menu,
+          ),
         for (final d in dishes)
           Card(
             key: ValueKey(d['id']),
@@ -1307,7 +1357,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
             ),
           ),
         ),
-        if (role == 'customer') button('تصفّح المطاعم', () => switchTab(0)),
+        if (role == 'customer') button('تصفّح المتاجر', () => switchTab(0)),
         if (role == 'driver' && !courierOnline)
           const Padding(
             padding: EdgeInsets.all(16),
@@ -1344,7 +1394,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
               for (final line in list(o['lines']))
                 metric(line['name'], '× ${line["qty"]}'),
               const Divider(height: 1),
-              metric('الوجبات', syp(o['subtotal'])),
+              metric('المنتجات والخدمات', syp(o['subtotal'])),
               if (role == 'customer') ...[
                 metric('التوصيل', syp(o['fee'])),
                 metric('الإجمالي', syp(o['fee'] + o['subtotal'])),
@@ -1354,14 +1404,14 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
                 metric('حصة الزبون', syp(o['fee'])),
               ],
               if (role != 'customer')
-                metric('حصة المطعم من التوصيل', syp(o['restaurantFee'] ?? 0)),
+                metric('حصة المتجر من التوصيل', syp(o['restaurantFee'] ?? 0)),
               if (role == 'restaurant' || role == 'admin') ...[
                 metric('عمولة وصّل', syp(o['commission'] ?? 0)),
-                metric('صافي المطعم', syp(o['restaurantNet'] ?? o['subtotal'])),
+                metric('صافي المتجر', syp(o['restaurantNet'] ?? o['subtotal'])),
               ],
               const Divider(height: 1),
               if (o['type'] == 'pickup')
-                const Text('استلام من المطعم')
+                const Text('استلام من المتجر')
               else if (role != 'driver')
                 metric('المندوب', o['driverName'] ?? ''),
               if (role == 'customer' &&
@@ -1396,7 +1446,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
                     }),
                   ),
                   child: Text(
-                    o['state'] == 'picked' ? 'موقع التسليم' : 'موقع المطعم',
+                    o['state'] == 'picked' ? 'موقع التسليم' : 'موقع المتجر',
                   ),
                 ),
               if ((role == 'restaurant' &&
@@ -1419,7 +1469,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
   }
 
   static const payoutSchedule =
-      'تحوّل الإدارة مستحقات المطاعم يدويًا عبر شام كاش يوميًا من ١٠ مساءً حتى منتصف الليل بتوقيت سوريا.';
+      'تحوّل الإدارة مستحقات المتاجر يدويًا عبر شام كاش يوميًا من ١٠ مساءً حتى منتصف الليل بتوقيت سوريا.';
 
   Widget codeCard(Json code) => Column(
     children: [
@@ -1618,6 +1668,23 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
         'إجمالي عمولات وصّل',
         icon: 'trend',
       ),
+      panel('shop', 'أقسام الخدمات', [
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final category in categories)
+              Chip(label: Text(category['name'])),
+          ],
+        ),
+        InlineForm(
+          key: ValueKey(categories.length),
+          fields: const [Field('name', 'اسم قسم الخدمة', 'shop', limit: 55)],
+          busy: busy,
+          label: 'إضافة قسم خدمة',
+          submit: (form) => send('categories', form),
+        ),
+      ]),
       panel('bike', 'أجرة التوصيل لكل كيلومتر', [
         const Text('يدفع الزبون أجرة المندوب بحسب المسافة عبر الطرق.'),
         InlineForm(
@@ -1642,7 +1709,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
           fields: [
             Field(
               'basisPoints',
-              'نسبة الربح من ثمن الوجبات ٪',
+              'نسبة الربح من ثمن المنتجات والخدمات ٪',
               'trend',
               kind: InputKind.percent,
               initial: commission(),
@@ -1698,7 +1765,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
                 Text(
                   '${application!["restaurantName"]} • @${application["username"]}',
                 ),
-                const Text('وافق صاحب المطعم على عمولة وصّل'),
+                const Text('وافق صاحب المتجر على عمولة وصّل'),
               ],
               for (final entry in photos.entries) ...[
                 Text(
@@ -1754,7 +1821,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
     if (role == 'restaurant' || role == 'driver')
       panel(
         role == 'restaurant' ? 'shop' : 'bike',
-        role == 'restaurant' ? 'مستحقات المطعم' : 'مستحقات التوصيل',
+        role == 'restaurant' ? 'مستحقات المتجر' : 'مستحقات التوصيل',
         [
           if (role == 'restaurant') const Text(payoutSchedule),
           ...payout(widget.user.id),

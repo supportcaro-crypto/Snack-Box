@@ -111,10 +111,10 @@ class RoadMap extends StatelessWidget {
               markers: [
                 pin(
                   origin,
-                  Icons.restaurant_rounded,
+                  Icons.storefront_rounded,
                   navy,
                   Colors.white,
-                  'المطعم',
+                  'المتجر',
                 ),
                 pin(
                   destination,

@@ -13,7 +13,7 @@ const identityLabels = {
 };
 
 String workplaceLabel(String? role) =>
-    role == 'restaurant' ? 'صورة المطعم' : 'صورة الدراجة';
+    role == 'restaurant' ? 'صورة المتجر' : 'صورة الدراجة';
 
 class IdentityFields extends StatefulWidget {
   const IdentityFields({this.role, this.busy = false, super.key});
@@ -49,7 +49,7 @@ class IdentityFieldsState extends State<IdentityFields> {
         (shop.text.trim().isEmpty ||
             !RegExp(r'^[a-zA-Z0-9_.]{3,20}$').hasMatch(handle.text.trim()) ||
             !agreed)) {
-      message(context, 'أكمل اسم المطعم واسم المستخدم ووافق على العمولة');
+      message(context, 'أكمل اسم المتجر واسم المستخدم ووافق على العمولة');
       return null;
     }
     return {
@@ -98,7 +98,7 @@ class IdentityFieldsState extends State<IdentityFields> {
           controller: shop,
           enabled: !widget.busy,
           maxLength: 70,
-          decoration: const InputDecoration(labelText: 'اسم المطعم'),
+          decoration: const InputDecoration(labelText: 'اسم المتجر'),
         ),
         TextField(
           controller: handle,
@@ -116,7 +116,7 @@ class IdentityFieldsState extends State<IdentityFields> {
           onChanged: widget.busy
               ? null
               : (value) => setState(() => agreed = value == true),
-          title: const Text('أوافق على خصم عمولة وصّل من مبيعات المطعم'),
+          title: const Text('أوافق على خصم عمولة وصّل من مبيعات المتجر'),
         ),
       ],
       const Text('تطّلع الإدارة على الصور لمراجعة طلبك.'),

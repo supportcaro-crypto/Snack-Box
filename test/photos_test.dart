@@ -50,20 +50,20 @@ void main() {
     final api = demo.DemoApi();
     await tester.pumpWidget(demo.app(demo.market(api, 'restaurant')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('إضافة صورة الطبق'));
+    await tester.tap(find.text('إضافة صورة المنتج أو الخدمة'));
     await tester.pumpAndSettle();
     expect(api.posted, isEmpty);
     expect(tester.widget<Photo>(find.byType(Photo).first).bytes, isNotEmpty);
     await tester.tap(find.text('إزالة الصورة'));
     await tester.pumpAndSettle();
-    expect(find.text('إضافة صورة الطبق'), findsOneWidget);
-    await tester.tap(find.text('إضافة صورة الطبق'));
+    expect(find.text('إضافة صورة المنتج أو الخدمة'), findsOneWidget);
+    await tester.tap(find.text('إضافة صورة المنتج أو الخدمة'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'برغر');
     await tester.enterText(find.byType(TextFormField).last, '5000');
     await tester.drag(find.byType(ListView).first, const Offset(0, -350));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('إضافة الطبق'));
+    await tester.tap(find.text('إضافة منتج أو خدمة'));
     await tester.pumpAndSettle();
     expect(
       base64Decode(api.posted['market/dish']!['photoData']),
@@ -76,19 +76,19 @@ void main() {
     final api = demo.DemoApi();
     await tester.pumpWidget(demo.app(demo.market(api, 'restaurant')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('بيانات المطعم وصورته وموقعه'));
+    await tester.tap(find.text('بيانات المتجر وصورته وموقعه'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('إضافة صورة المطعم'));
+    await tester.tap(find.text('إضافة صورة المتجر'));
     await tester.pumpAndSettle();
     final username = find.widgetWithText(
       TextFormField,
-      'اسم مستخدم المطعم بالإنجليزية',
+      'اسم مستخدم المتجر بالإنجليزية',
     );
     await tester.ensureVisible(username);
     await tester.enterText(username, 'beit_alsham');
     await tester.drag(find.byType(ListView).first, const Offset(0, -300));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('حفظ بيانات المطعم'));
+    await tester.tap(find.text('حفظ بيانات المتجر'));
     await tester.pumpAndSettle();
     expect(api.posted['market/shop']?['photoData'], isNotEmpty);
     expect(api.posted['market/shop']?['username'], 'beit_alsham');

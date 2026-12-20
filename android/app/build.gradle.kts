@@ -67,7 +67,7 @@ android {
         create("restaurant") {
             dimension = "audience"
             applicationIdSuffix = ".restaurant"
-            resValue("string", "wassel_app_name", "Wassel مطاعم")
+            resValue("string", "wassel_app_name", "Wassel متاجر")
         }
         create("driver") {
             dimension = "audience"
