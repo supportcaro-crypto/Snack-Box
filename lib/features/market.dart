@@ -1053,6 +1053,10 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
   String? editing;
   Widget merchant() {
     final shop = list(data!['shops']).firstOrNull;
+    final savedLocation =
+        shop != null && shop['lat'] is num && shop['lng'] is num
+        ? DeliveryPoint(coords(shop))
+        : null;
     final dishes = list(shop?['menu']);
     Widget dishForm([Json? dish]) => InlineForm(
       key: ValueKey(dish?['id'] ?? 'new-$dishRevision'),
@@ -1086,7 +1090,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
       ),
     );
     final details = InlineForm(
-      key: ValueKey(shop?['photo']),
+      key: ValueKey((shop?['photo'], shop?['username'])),
       photoLabel: 'صورة المطعم',
       photoUrl: shop?['photo'],
       fields: [
@@ -1105,13 +1109,20 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
           kind: InputKind.optional,
           limit: 160,
         ),
+        if ((shop?['username'] ?? '').isEmpty)
+          const Field(
+            'username',
+            'اسم مستخدم المطعم بالإنجليزية',
+            'user',
+            limit: 20,
+          ),
       ],
       extra: OutlinedButton.icon(
         icon: const LineIcon('pin'),
         label: Text(
           point != null
               ? 'تم تحديد الموقع • تعديل'
-              : shop != null
+              : savedLocation != null
               ? 'تعديل الموقع'
               : 'تحديد الموقع على الخريطة',
         ),
@@ -1121,11 +1132,8 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
                 final result = await Navigator.push<DeliveryPoint>(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => LocationPage(
-                      initial:
-                          point ??
-                          (shop == null ? null : DeliveryPoint(coords(shop))),
-                    ),
+                    builder: (_) =>
+                        LocationPage(initial: point ?? savedLocation),
                   ),
                 );
                 if (mounted && result != null) setState(() => point = result);
@@ -1134,8 +1142,7 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
       busy: busy,
       label: 'حفظ بيانات المطعم',
       submit: (form) async {
-        final location =
-            point ?? (shop == null ? null : DeliveryPoint(coords(shop)));
+        final location = point ?? savedLocation;
         if (location == null) {
           message(context, 'حدّد موقع المطعم على الخريطة');
           return;
@@ -1160,12 +1167,16 @@ class _MarketState extends State<Market> with WidgetsBindingObserver {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('استقبال الطلبات'),
-            value: shop['open'],
-            onChanged: busy ? null : (v) => send('shop', {...shop, 'open': v}),
+            value: shop['open'] == true,
+            onChanged: busy || savedLocation == null
+                ? null
+                : (v) => send('shop', {...shop, 'open': v}),
           ),
-          metric('مساهمتك في التوصيل', syp(data!['restaurantFee'] ?? 0)),
+          if (shop['username'] case final String handle)
+            metric('اسم المستخدم', '@$handle'),
           metric('عمولة وصّل', '${commission()}٪'),
           ExpansionTile(
+            initiallyExpanded: savedLocation == null,
             maintainState: true,
             tilePadding: EdgeInsets.zero,
             childrenPadding: const EdgeInsets.symmetric(vertical: 14),

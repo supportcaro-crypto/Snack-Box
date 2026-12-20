@@ -80,11 +80,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('إضافة صورة المطعم'));
     await tester.pumpAndSettle();
+    final username = find.widgetWithText(
+      TextFormField,
+      'اسم مستخدم المطعم بالإنجليزية',
+    );
+    await tester.ensureVisible(username);
+    await tester.enterText(username, 'beit_alsham');
     await tester.drag(find.byType(ListView).first, const Offset(0, -300));
     await tester.pumpAndSettle();
     await tester.tap(find.text('حفظ بيانات المطعم'));
     await tester.pumpAndSettle();
     expect(api.posted['market/shop']?['photoData'], isNotEmpty);
+    expect(api.posted['market/shop']?['username'], 'beit_alsham');
     expect(api.posted.containsKey('uploads/profile'), isFalse);
     await tester.pumpWidget(const SizedBox());
   });
