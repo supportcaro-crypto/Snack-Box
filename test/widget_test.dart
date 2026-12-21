@@ -29,7 +29,7 @@ void main() {
     expect(find.text('شو عبالك اليوم؟'), findsOneWidget);
     await tester.tap(find.text('هيا بنا'));
     await tester.pumpAndSettle();
-    expect(find.text('من المطبخ لبابك'), findsOneWidget);
+    expect(find.text('من المتجر لبابك'), findsOneWidget);
     expect(completions, 0);
     await tester.tap(find.text('هيا بنا'));
     await tester.pumpAndSettle();

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/icons.dart';
+import '../core/app_role.dart';
+import 'identity.dart';
 import '../core/roles.dart';
 import '../core/config.dart';
 import '../core/ui.dart';
@@ -23,7 +25,8 @@ class _SignInPageState extends State<SignInPage> {
   final phone = TextEditingController();
   final form = GlobalKey<FormState>();
   bool registering = false;
-  String role = 'customer';
+  String role = appRole == 'admin' ? 'customer' : (appRole ?? 'customer');
+  final identity = GlobalKey<IdentityFieldsState>();
   bool obscured = true;
   bool busy = false;
 
@@ -37,13 +40,21 @@ class _SignInPageState extends State<SignInPage> {
 
   Future<void> submit() async {
     if (!form.currentState!.validate()) return;
+    final application = role != 'customer' && (registering || widget.complete)
+        ? identity.currentState!.payload(name.text.trim())
+        : null;
+    if (role != 'customer' &&
+        (registering || widget.complete) &&
+        application == null) {
+      return;
+    }
     setState(() => busy = true);
     await action(context, () async {
       final api = widget.api;
       final email = WasselData.email(username.text);
       if (registering || widget.complete) {
         final messenger = ScaffoldMessenger.of(context);
-        final choice = role;
+
         final profile = {'name': name.text.trim(), 'phone': phone.text.trim()};
         if (registering) {
           final credential = await api.auth.createUserWithEmailAndPassword(
@@ -53,9 +64,9 @@ class _SignInPageState extends State<SignInPage> {
           await credential.user!.updateDisplayName(profile['name']);
         }
         await api.call('PUT', 'profile', profile);
-        if (choice != 'customer') {
+        if (application != null) {
           try {
-            await api.call('POST', 'market/request', {'role': choice});
+            await api.call('POST', 'market/request', application);
           } catch (error) {
             if (messenger.mounted) {
               messenger.showSnackBar(
@@ -237,18 +248,22 @@ class _SignInPageState extends State<SignInPage> {
                               ),
                             ),
                             const SizedBox(height: 16),
-                            const Text(
-                              'نوع الحساب',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                            RoleOptions(
-                              role,
-                              busy ? null : (k) => setState(() => role = k),
-                              includeCustomer: true,
-                            ),
-                            if (role != 'customer')
+                            if (appRole == null)
                               const Text(
-                                'يبقى حسابك زبونًا حتى توافق الإدارة على طلبك.',
+                                'نوع الحساب',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            if (appRole == null)
+                              RoleOptions(
+                                role,
+                                busy ? null : (k) => setState(() => role = k),
+                                includeCustomer: true,
+                              ),
+                            if (role != 'customer')
+                              IdentityFields(
+                                key: identity,
+                                role: role,
+                                busy: busy,
                               ),
                             const SizedBox(height: 14),
                           ],
@@ -268,26 +283,27 @@ class _SignInPageState extends State<SignInPage> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
+                    if (appRole != 'admin' || widget.complete)
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                        ),
+                        onPressed: busy
+                            ? null
+                            : widget.complete
+                            ? widget.api.signOut
+                            : () => setState(() => registering = !registering),
+                        child: Text(
+                          widget.complete
+                              ? 'تسجيل الخروج'
+                              : registering
+                              ? 'عندي حساب'
+                              : 'إنشاء حساب جديد',
                         ),
                       ),
-                      onPressed: busy
-                          ? null
-                          : widget.complete
-                          ? widget.api.signOut
-                          : () => setState(() => registering = !registering),
-                      child: Text(
-                        widget.complete
-                            ? 'تسجيل الخروج'
-                            : registering
-                            ? 'عندي حساب'
-                            : 'إنشاء حساب جديد',
-                      ),
-                    ),
                   ],
                 ),
               ),

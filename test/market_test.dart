@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wassel/core/appearance.dart';
+import 'package:wassel/core/app_role.dart';
 import 'package:wassel/core/wassel_data.dart';
 import 'package:wassel/features/market.dart';
 import 'package:wassel/features/market_forms.dart';
@@ -20,6 +21,11 @@ class DemoApi extends Fake implements WasselData {
       'fee': 2000,
       'restaurantFee': 1000,
       'commissionBps': 350,
+      'categories': [
+        {'id': 'food', 'name': 'مطاعم وأطعمة'},
+        {'id': 'groceries', 'name': 'بقالة وسوبرماركت'},
+        {'id': 'electrical', 'name': 'قطع ومستلزمات كهربائية'},
+      ],
       'shops': [
         {
           'id': 'one',
@@ -35,8 +41,9 @@ class DemoApi extends Fake implements WasselData {
         },
         {
           'id': 'two',
-          'name': 'فرن الحارة',
-          'description': 'مناقيش وفطائر طازجة',
+          'name': 'بقالة الحارة',
+          'description': 'مواد غذائية',
+          'category': 'groceries',
           'open': true,
           'menu': [],
         },
@@ -68,16 +75,21 @@ Widget app(Widget home, {bool dark = false}) => MaterialApp(
   localizationsDelegates: GlobalMaterialLocalizations.delegates,
   home: home,
 );
-Widget market(DemoApi api, String role, {String? request}) => Market(
+Widget market(
+  DemoApi api,
+  String role, {
+  String? request,
+  bool verified = true,
+}) => Market(
   api,
   Entry('test', {
     'role': role,
     'name': 'سارة أحمد',
     'phone': '0999999999',
     'request': request,
+    'identityStatus': verified ? 'approved' : 'pending',
   }),
   key: ValueKey(role),
-  legacy: () => const SizedBox(),
 );
 
 void size(WidgetTester tester, [double width = 390]) {
@@ -112,7 +124,9 @@ void main() {
         );
         expect(
           find.text('بيانات استلام المستحقات'),
-          role == 'restaurant' ? findsOneWidget : findsNothing,
+          ['restaurant', 'driver'].contains(role)
+              ? findsOneWidget
+              : findsNothing,
         );
         if (role == 'customer') {
           await tester.enterText(find.byType(TextFormField).first, '١٥٠٠٠');
@@ -127,18 +141,22 @@ void main() {
       },
     );
   }
-  testWidgets('Role selection is offered at registration only', (tester) async {
+  testWidgets('Registration uses the selected build role', (tester) async {
     size(tester, 320);
     await tester.pumpWidget(app(SignInPage(DemoApi())));
     await tester.pumpAndSettle();
     expect(find.text('نوع الحساب'), findsNothing);
     await tester.tap(find.text('إنشاء حساب جديد'));
     await tester.pumpAndSettle();
-    expect(find.text('مطعم'), findsOneWidget);
-    expect(find.text('مندوب توصيل'), findsOneWidget);
+    expect(find.text('الاسم الكامل'), findsOneWidget);
+    expect(find.text('متجر'), appRole == null ? findsOneWidget : findsNothing);
+    expect(
+      find.text('مندوب توصيل'),
+      appRole == null ? findsOneWidget : findsNothing,
+    );
   });
 
-  testWidgets('Cart address is inline and charging requires confirmation', (
+  testWidgets('Pickup requires confirmation and has no delivery fee', (
     tester,
   ) async {
     size(tester);
@@ -149,7 +167,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('إضافة فتّوش'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField), 'دمشق');
+    await tester.ensureVisible(find.text('استلام من المتجر'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('استلام من المتجر'));
+    await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
     await tester.ensureVisible(find.text('الدفع من المحفظة'));
     await tester.pumpAndSettle();
@@ -158,8 +179,42 @@ void main() {
     expect(api.posted, isEmpty);
     await tester.tap(find.text('تأكيد'));
     await tester.pumpAndSettle();
-    expect(api.posted['market/buy']?['address'], 'دمشق');
+    expect(api.posted['market/buy']?['type'], 'pickup');
+    expect(api.posted['market/buy']?['fee'], 0);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Unverified customers can browse and see locked dishes', (
+    tester,
+  ) async {
+    size(tester);
+    final api = DemoApi();
+    await tester.pumpWidget(app(market(api, 'customer', verified: false)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بيت الشام'));
+    await tester.pumpAndSettle();
+    expect(find.text('شيش طاووق'), findsOneWidget);
+    expect(find.byTooltip('إضافة شيش طاووق'), findsNothing);
+    expect(find.text('حسابي • توثيق الهوية'), findsOneWidget);
+    await tester.tap(find.text('حسابي • توثيق الهوية'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('توثيق الهوية'));
+    expect(find.text('توثيق الهوية'), findsOneWidget);
+  });
+
+  testWidgets('Customers can browse groceries independently of restaurants', (
+    tester,
+  ) async {
+    size(tester);
+    await tester.pumpWidget(app(market(DemoApi(), 'customer')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بقالة وسوبرماركت'));
+    await tester.pumpAndSettle();
+    expect(find.text('بقالة الحارة'), findsOneWidget);
+    expect(find.text('بيت الشام'), findsNothing);
+    await tester.tap(find.text('كل الخدمات'));
+    await tester.pumpAndSettle();
+    expect(find.text('بيت الشام'), findsOneWidget);
   });
 
   test('Percent field supports Arabic and refuses invalid values', () {

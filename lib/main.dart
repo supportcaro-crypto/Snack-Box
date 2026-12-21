@@ -5,15 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/brand.dart';
+import 'core/app_role.dart';
+import 'core/roles.dart';
 import 'core/appearance.dart';
 import 'core/config.dart';
 import 'core/ui.dart';
 import 'core/wassel_data.dart';
 import 'features/account.dart';
-import 'features/admin.dart';
-import 'features/customer.dart';
-import 'features/notifications.dart';
-import 'features/orders.dart';
 import 'features/sign_in.dart';
 import 'features/welcome.dart';
 
@@ -34,7 +32,10 @@ Future<Startup> _start() async {
   await WasselConfig.initialize();
   final seen = await SharedPreferencesAsync().getBool(welcomeKey) ?? false;
   await splash;
-  return (api: WasselData(WasselConfig.apiUrl), showWelcome: !seen);
+  return (
+    api: WasselData(WasselConfig.apiUrl),
+    showWelcome: !seen && (appRole == null || appRole == 'customer'),
+  );
 }
 
 class WasselApp extends StatelessWidget {
@@ -46,7 +47,7 @@ class WasselApp extends StatelessWidget {
     valueListenable: appearance,
     builder: (_, mode, _) => MaterialApp(
       themeMode: mode,
-      title: 'Wassel',
+      title: appName,
       debugShowCheckedModeBanner: false,
       locale: const Locale('ar'),
       supportedLocales: const [Locale('ar')],
@@ -203,320 +204,31 @@ class _SessionState extends State<_Session> {
       }
       return Live<Entry?>(profile, (user) {
         if (user == null) return SignInPage(widget.api, complete: true);
-        return Market(
-          widget.api,
-          user,
-          legacy: () => _RoleHome(widget.api, user),
-          key: ValueKey(user.value('role')),
+        final role = user.value('role');
+        final target = appRole;
+        if (target == null || target == role) {
+          return Market(widget.api, user, key: ValueKey(role));
+        }
+        final awaitingPartner =
+            role == 'customer' && ['restaurant', 'driver'].contains(target);
+        return Scaffold(
+          appBar: AppBar(title: Text(awaitingPartner ? 'حسابي' : appName)),
+          body: awaitingPartner
+              ? AccountPage(widget.api, user)
+              : Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('هذه النسخة مخصصة لحسابات ${roles[target]}'),
+                      TextButton(
+                        onPressed: widget.api.signOut,
+                        child: const Text('تسجيل الخروج'),
+                      ),
+                    ],
+                  ),
+                ),
         );
       });
     },
-  );
-}
-
-const menuTab = ('القائمة', Icons.restaurant_menu);
-const cartTab = ('السلة', Icons.shopping_bag_outlined);
-const ordersTab = ('طلباتي', Icons.receipt_long_outlined);
-const accountTab = ('حسابي', Icons.person_outline);
-
-class _RoleHome extends StatefulWidget {
-  const _RoleHome(this.api, this.user);
-  final WasselData api;
-  final Entry user;
-  @override
-  State<_RoleHome> createState() => _RoleHomeState();
-}
-
-class _RoleHomeState extends State<_RoleHome> {
-  int tab = 0;
-  bool showingInbox = false;
-  late final notifications = NotificationCenter(
-    widget.api,
-    open: () {
-      if (mounted) openNotifications();
-    },
-    announce: (title) {
-      if (mounted) message(context, title);
-    },
-  );
-  late final cart = CartController(widget.user.id);
-  late final products = widget.api.products();
-  late final cartProducts = widget.api.products();
-  late final orders = widget.api.orders(widget.user);
-  late final secondaryOrders = widget.api.orders(widget.user);
-  late final earnings = widget.api.orders(widget.user);
-  late final drivers = widget.api.drivers();
-  late final hours = widget.api.setting('hours');
-  late final delivery = widget.api.setting('delivery');
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.user.value('role') == 'customer') cart.restore();
-    notifications.start();
-  }
-
-  @override
-  void dispose() {
-    notifications.dispose();
-    cart.dispose();
-    super.dispose();
-  }
-
-  Future<void> openNotifications() async {
-    if (showingInbox) return;
-    showingInbox = true;
-    try {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => NotificationsPage(
-            inbox: notifications,
-            openSection: openNotificationSection,
-          ),
-        ),
-      );
-    } finally {
-      showingInbox = false;
-    }
-  }
-
-  void openNotificationSection(String kind) {
-    if (!mounted) return;
-    final role = widget.user.value('role');
-    if (kind == 'support') {
-      Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => role == 'admin'
-              ? InboxPage(widget.api)
-              : ChatPage(widget.api, widget.user.id),
-        ),
-      );
-    } else {
-      setState(
-        () => tab = switch (role) {
-          'admin' => 0,
-          'driver' => 1,
-          _ => 2,
-        },
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final role = widget.user.value('role');
-    final api = widget.api;
-    final user = widget.user;
-    final account = AccountPage(api, user);
-    final tabs = switch (role) {
-      'admin' => const [
-        ('الطلبات', Icons.receipt_long_outlined),
-        ('المنتجات', Icons.restaurant_menu),
-        ('السائقون', Icons.delivery_dining),
-        ('الإعدادات', Icons.settings_outlined),
-        accountTab,
-      ],
-      'driver' => const [
-        ('المسندة', Icons.local_shipping_outlined),
-        ordersTab,
-        ('أرباحي', Icons.payments_outlined),
-        accountTab,
-      ],
-      _ => const [menuTab, cartTab, ordersTab, accountTab],
-    };
-    void placed() => setState(() => tab = 2);
-    return ListenableBuilder(
-      listenable: cart,
-      builder: (context, _) => WasselScaffold(
-        title: tab == 0 && role == 'customer' ? 'Wassel' : tabs[tab].$1,
-        notifications: notifications,
-        openNotifications: openNotifications,
-        tabs: tabs,
-        count: cart.quantities.values.fold(0, (a, b) => a + b),
-        index: tab,
-        change: (index) => setState(() => tab = index),
-        body: switch (role) {
-          'admin' => IndexedStack(
-            index: tab,
-            children: [
-              OrdersPage(api, user, orders, drivers: drivers),
-              ProductsPage(api, products),
-              DriversPage(api, drivers, secondaryOrders),
-              StoreSettingsPage(api, hours, delivery),
-              account,
-            ],
-          ),
-          'driver' => IndexedStack(
-            index: tab,
-            children: [
-              OrdersPage(api, user, orders, mode: 'assigned'),
-              OrdersPage(api, user, secondaryOrders),
-              EarningsPage(earnings, user),
-              account,
-            ],
-          ),
-          _ => IndexedStack(
-            index: tab,
-            children: [
-              Live(
-                products,
-                (items) => CustomerMenu(items, cart.quantities, cart.change),
-              ),
-              Live(
-                cartProducts,
-                (items) => CartPage(
-                  items,
-                  cart,
-                  api: api,
-                  user: user,
-                  onPlaced: placed,
-                ),
-              ),
-              OrdersPage(api, user, orders),
-              account,
-            ],
-          ),
-        },
-      ),
-    );
-  }
-}
-
-class WasselScaffold extends StatelessWidget {
-  const WasselScaffold({
-    required this.title,
-    required this.tabs,
-    required this.index,
-    required this.change,
-    required this.body,
-    required this.notifications,
-    required this.openNotifications,
-    this.count = 0,
-    super.key,
-  });
-  final String title;
-  final List<(String, IconData)> tabs;
-  final int index;
-  final ValueChanged<int> change;
-  final Widget body;
-  final NotificationCenter notifications;
-  final VoidCallback openNotifications;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        title,
-        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 26),
-      ),
-      actions: [
-        Padding(
-          padding: const EdgeInsetsDirectional.only(end: 16),
-          child: ListenableBuilder(
-            listenable: notifications,
-            builder: (context, _) => IconButton.filledTonal(
-              onPressed: openNotifications,
-              tooltip: 'الإشعارات',
-              icon: Badge(
-                isLabelVisible: notifications.unread > 0,
-                label: Text('${notifications.unread}'),
-                child: const Icon(Icons.notifications_none_rounded),
-              ),
-            ),
-          ),
-        ),
-      ],
-    ),
-    body: body,
-    bottomNavigationBar: SafeArea(
-      top: false,
-      minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: brandGradient,
-          borderRadius: BorderRadius.circular(27),
-          boxShadow: [
-            BoxShadow(
-              color: navy.withValues(alpha: .18),
-              blurRadius: 16,
-              offset: const Offset(0, 5),
-            ),
-          ],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-          child: Row(
-            children: [
-              for (final (position, tab) in tabs.indexed)
-                Expanded(
-                  child: Semantics(
-                    selected: index == position,
-                    button: true,
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(20),
-                        onTap: () => change(position),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 3),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
-                                width: 45,
-                                height: 28,
-                                decoration: BoxDecoration(
-                                  color: index == position
-                                      ? gold
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                                child: Center(
-                                  child: Badge(
-                                    isLabelVisible: tab == cartTab && count > 0,
-                                    label: Text('$count'),
-                                    child: Icon(
-                                      tab.$2,
-                                      size: 20,
-                                      color: index == position
-                                          ? navy
-                                          : brandCream,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 5),
-                              SizedBox(
-                                width: double.infinity,
-                                child: Text(
-                                  tab.$1,
-                                  textAlign: TextAlign.center,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: index == position
-                                        ? FontWeight.w800
-                                        : FontWeight.w500,
-                                    color: index == position
-                                        ? gold
-                                        : brandCream,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    ),
   );
 }

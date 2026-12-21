@@ -205,7 +205,7 @@ class _OrderCardState extends State<OrderCard> {
               Expanded(
                 child: Text(
                   role == 'customer'
-                      ? (pickup ? 'استلام من المطعم' : 'طلب توصيل')
+                      ? (pickup ? 'استلام من المتجر' : 'طلب توصيل')
                       : order.value('userName'),
                   style: Theme.of(context).textTheme.titleMedium
                       ?.copyWith(fontWeight: FontWeight.w800),
